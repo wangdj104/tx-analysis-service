@@ -2,16 +2,9 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>健康报告导出</h1>
-                <p class="subtitle">生成综合健康数据报告，包括透析趋势、血压分析和营养日记。</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader  :heading-level="2" title="健康报告导出" description="生成综合健康数据报告，包括透析趋势、血压分析和营养日记。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong> · {{ currentPatientName }}</p>
+        </WorkspacePageHeader>
 
         <div class="content-panel">
           <el-button class="execution-report-choice" :aria-expanded="showCareExecution" @click="showCareExecution=!showCareExecution">照护执行报告 · 当前事项CSV / 期间事件CSV</el-button>
@@ -88,6 +81,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import ExecutionReportPanel from '@/components/care-plan/ExecutionReportPanel.vue';
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue';
 import { ElMessage } from 'element-plus';
@@ -450,3 +444,15 @@ function lineOption(dates = [], series = []) {
 </style>
 
 <style scoped>.report-export-scope{padding:16px;margin-bottom:16px;background:var(--care-50);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}.report-export-scope p{line-height:1.6;margin:8px 0}</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.execution-report-choice { display: flex; width: 100%; min-height: 52px; height: auto; justify-content: flex-start; margin-bottom: 24px; padding: 12px 16px; text-align: left; white-space: normal; line-height: 1.6; }
+.report-export-form { max-width: 940px; }
+.report-export-scope { border-left: 3px solid var(--care-600); padding: 18px 20px; }
+.report-export-actions :deep(.el-form-item__content) { gap: 10px; }
+.report-export-actions :deep(.el-button) { min-height: 44px; margin: 0; }
+@media (max-width: 640px) { .report-export-actions :deep(.el-button) { width: 100%; height: auto; white-space: normal; line-height: 1.6; } }
+</style>

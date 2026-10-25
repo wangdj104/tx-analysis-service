@@ -1,14 +1,8 @@
 <template>
   <main ref="workflowFallback" class="doctor-page" tabindex="-1">
-    <header class="doctor-hero">
-      <div><span class="eyebrow">Clinical workspace</span><h1>Doctor Workspace</h1><p>Review risk, verify imported results, and coordinate care for assigned patients.</p></div>
-      <el-button :loading="loading" @click="loadAll"><el-icon><Refresh /></el-icon>Refresh</el-button>
-    </header>
-
-    <div class="care-inboxes">
-    <section class="consultation-entry"><div><h2>Consultation inbox</h2><p>Patients who select you for a consultation appear here, even before a care-team assignment. Open their conversation to reply.</p></div><router-link to="/care-journey?tab=consultation" class="consultation-link">Open consultations <span aria-hidden="true">→</span></router-link></section>
-    <section class="consultation-entry"><div><h2>Appointments and availability</h2><p>See patients booked with you, cancel or complete visits, and manage availability. A long-term care-team assignment is not required.</p></div><router-link to="/care-journey?tab=operations" class="consultation-link">Manage appointments <span aria-hidden="true">→</span></router-link></section>
-    </div>
+    <WorkspacePageHeader title="Doctor Workspace" description="Review risk, verify imported results, and coordinate care for assigned patients." eyebrow="Clinical workspace">
+      <template #actions><el-button :loading="loading" @click="loadAll"><el-icon><Refresh /></el-icon>Refresh</el-button></template>
+    </WorkspacePageHeader>
 
     <p v-if="summaryState === 'loading'" role="status">Loading workspace…</p>
     <p v-else-if="summaryState === 'error'" role="alert">Workspace information is unavailable. Refresh to try again.</p>
@@ -22,7 +16,12 @@
       <article><span>Active plans</span><strong>{{ metricValue('activePlans') }}</strong><small>Clinician-authored care plans</small></article>
     </section>
 
-    <section class="panel"><PatientSelect v-model="selectedPatientId" :patients="patients" :disabled="collaborationEditing" @change="loadPatientContext" /><FollowUpList :patient-id="selectedPatientId" /></section>
+    <div class="care-inboxes">
+    <section class="consultation-entry"><div><h2>Consultation inbox</h2><p>Patients who select you for a consultation appear here, even before a care-team assignment. Open their conversation to reply.</p></div><router-link to="/care-journey?tab=consultation" class="consultation-link">Open consultations <span aria-hidden="true">→</span></router-link></section>
+    <section class="consultation-entry"><div><h2>Appointments and availability</h2><p>See patients booked with you, cancel or complete visits, and manage availability. A long-term care-team assignment is not required.</p></div><router-link to="/care-journey?tab=operations" class="consultation-link">Manage appointments <span aria-hidden="true">→</span></router-link></section>
+    </div>
+
+    <section class="panel patient-context-panel"><div class="patient-context-heading"><h2>Patient follow-up</h2><p>Select a patient to review their alerts and follow-up.</p></div><PatientSelect v-model="selectedPatientId" :patients="patients" :disabled="collaborationEditing" @change="loadPatientContext" /><FollowUpList :patient-id="selectedPatientId" /></section>
     <ReconciliationPanel :patient-id="selectedPatientId" :navigation-key="tab" />
     <el-tabs v-model="tab" class="doctor-tabs">
       <el-tab-pane label="Patient panel" name="patients">
@@ -90,6 +89,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import {recordedTime} from '@/utils/originalMeasurementPresentation';
 import ReconciliationPanel from '@/components/medication-execution/ReconciliationPanel.vue';
 import FollowUpList from '@/components/alert-workflow/FollowUpList.vue';
@@ -267,11 +267,21 @@ onUnmounted(()=>{disposed=true;retireWorkspace();window.removeEventListener('aut
 </script>
 
 <style scoped>
+.doctor-page { min-width: 0; }
+.patient-context-panel { display: grid; gap: 16px; margin-bottom: 20px; }
+.patient-context-heading h2 { margin: 0 0 5px; font-size: 18px; }
+.patient-context-heading p { line-height: 1.7; }
+.metric-grid article { min-width: 0; }
+.doctor-page .metric-grid span, .doctor-page .metric-grid small, .doctor-page .review-card p { line-height: 1.7; font-size: 14px; }
+.doctor-page .review-card { flex-wrap: wrap; align-items: flex-start; }
+.doctor-page .review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-actions :deep(.el-button) { margin: 0; }
+
 .review-body{min-width:0;flex:1;overflow-wrap:anywhere}.queue-qualification{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle)}.queue-qualification p{margin:6px 0;line-height:1.6}.queue-automatic{font-weight:600}.queue-automatic[data-tone="success"]{color:var(--care-800)}.review-actions{flex-shrink:0;max-width:100%}.review-actions :deep(.el-button){min-height:44px;height:auto;white-space:normal}.review-actions :deep(.el-button:focus-visible){outline:3px solid var(--care-600);outline-offset:3px}.review-subset{line-height:1.6}
 
 .collaboration-plans{margin:20px 0;padding:16px 0;border-bottom:1px solid var(--line)}:deep(.collaboration-plans > button),:deep(.collaboration-plans > div > button){min-height:44px;max-width:100%;margin:8px 12px 8px 0;padding:10px 14px;border:1px solid var(--care-600);border-radius:8px;background:var(--paper);color:var(--care-800);font:inherit;cursor:pointer;overflow-wrap:anywhere}:deep(.collaboration-plans button:focus-visible){outline:3px solid var(--care-600);outline-offset:3px}
 
-.care-inboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.care-inboxes .consultation-entry{min-width:0;flex-direction:column;align-items:stretch}.care-inboxes .consultation-link{justify-content:center}@media(max-width:850px){.care-inboxes{grid-template-columns:1fr}}
-.consultation-entry{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 0;padding:20px;border:1px solid var(--care-100);border-radius:16px;background:var(--care-50)}.consultation-entry h2{font-size:18px;margin:0 0 6px;color:var(--care-950)}.consultation-entry p{margin:0;color:var(--ink-500);line-height:1.6}.consultation-link{display:inline-flex;align-items:center;gap:12px;flex-shrink:0;min-height:44px;padding:10px 16px;border-radius:10px;background:var(--care-600);color:var(--on-accent);text-decoration:none;font-weight:600}@media(max-width:600px){.consultation-entry{align-items:stretch;flex-direction:column}.consultation-link{justify-content:center}}
-.doctor-page{max-width:1440px;margin:0 auto;padding:32px}.doctor-hero,.panel-head,.review-card,.review-actions,.patient-filter{display:flex;align-items:center;justify-content:space-between;gap:16px}.doctor-hero{padding:30px;border-radius:22px;background:linear-gradient(135deg,var(--care-50),var(--surface-subtle));border:1px solid var(--line)}.eyebrow{color:var(--care-700);text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.08em}.doctor-hero h1{margin:7px 0;font-size:32px;color:var(--ink-800)}.doctor-hero p,.panel p,.review-card p{margin:0;color:var(--ink-500)}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.metric-grid article,.panel{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px}.metric-grid span,.metric-grid small{display:block;color:var(--ink-500)}.metric-grid strong{display:block;font-size:30px;margin:8px 0;color:var(--care-950)}.metric-grid .risk strong{color:var(--danger)}.doctor-tabs{background:transparent}.panel{min-height:260px}.patient-link{border:0;background:none;color:var(--care-600);font:inherit;font-weight:700;cursor:pointer}.review-list{display:grid;gap:12px}.review-card{padding:18px;border:1px solid var(--line);border-radius:14px}.review-card h3{margin:6px 0}.patient-filter{justify-content:flex-start;margin-bottom:18px}.patient-filter span{font-weight:700}.patient-filter :deep(.el-select){width:min(320px,100%)}.timeline,.plan-grid{display:grid;gap:12px}.timeline article,.plan-grid article{padding:18px;border-left:4px solid var(--care-600);border-radius:12px;background:var(--surface-subtle)}.timeline h3,.plan-grid h3{margin:6px 0}.timeline p,.plan-grid p{white-space:pre-wrap;color:var(--ink-800)}.plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.metric-grid{grid-template-columns:repeat(2,1fr)}.doctor-page{padding:18px 12px}.doctor-hero,.review-card{align-items:flex-start;flex-direction:column}.plan-grid{grid-template-columns:1fr}}@media(max-width:520px){.metric-grid{grid-template-columns:1fr}.review-actions{width:100%}.review-actions .el-button{flex:1}}
+.care-inboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.care-inboxes .consultation-entry { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }.care-inboxes .consultation-link { justify-content: flex-start; margin-top: auto; }@media(max-width:850px){.care-inboxes{grid-template-columns:1fr}}
+.consultation-entry{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 0;padding:20px;border:1px solid var(--care-100);border-radius:16px;background:var(--care-50)}.consultation-entry h2{font-size:18px;margin:0 0 6px;color:var(--care-950)}.consultation-entry p{margin:0;color:var(--ink-500);line-height:1.6}.consultation-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:8px 0;color:var(--care-700);text-decoration:none;font-weight:600}@media(max-width:600px){.consultation-entry{align-items:stretch;flex-direction:column}.consultation-link{justify-content:center}}
+.doctor-page{max-width:1440px;margin:0 auto;padding:32px}.panel-head,.review-card,.review-actions,.patient-filter{display:flex;align-items:center;justify-content:space-between;gap:16px}.eyebrow{color:var(--care-700);text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.08em}.panel p,.review-card p{margin:0;color:var(--ink-500)}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.metric-grid article,.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px}.metric-grid span,.metric-grid small{display:block;color:var(--ink-500)}.metric-grid strong{display:block;font-size:30px;margin:8px 0;color:var(--care-950)}.metric-grid .risk strong{color:var(--danger)}.doctor-tabs{background:transparent}.panel{min-height:0}.patient-link{border:0;background:none;color:var(--care-600);font:inherit;font-weight:700;cursor:pointer}.review-list{display:grid;gap:12px}.review-card{padding:18px;border:1px solid var(--line);border-radius:14px}.review-card h3{margin:6px 0}.patient-filter{justify-content:flex-start;margin-bottom:18px}.patient-filter span{font-weight:700}.patient-filter :deep(.el-select){width:min(320px,100%)}.timeline,.plan-grid{display:grid;gap:12px}.timeline article,.plan-grid article{padding:18px;border-left:4px solid var(--care-600);border-radius:12px;background:var(--surface-subtle)}.timeline h3,.plan-grid h3{margin:6px 0}.timeline p,.plan-grid p{white-space:pre-wrap;color:var(--ink-800)}.plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.metric-grid{grid-template-columns:repeat(2,1fr)}.doctor-page{padding:18px 12px}.review-card{align-items:flex-start;flex-direction:column}.plan-grid{grid-template-columns:1fr}}@media(max-width:520px){.metric-grid{grid-template-columns:1fr}.review-actions{width:100%}.review-actions .el-button{flex:1}}
 </style>

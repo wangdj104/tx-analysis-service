@@ -2,16 +2,10 @@
   <el-container class="dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="DIALYSIS" />
-      <div v-show="activeMenu !== 'ai'" class="page-header">
-      <div class="top-bar">
-        <div class="left">
-            <div>
-          <h1>{{ pageTitle }}</h1>
-              <p class="subtitle">{{ pageSubtitle }}</p>
-            </div>
-        </div>
-        <div class="right">
+      <WorkspacePageHeader v-show="activeMenu !== 'ai'" :title="pageTitle" :description="pageSubtitle" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
+          <template #actions>
+            <div class="right">
           <TimeScopeFilter
             v-model:time-type="currentTimeType"
             v-model:time-value="currentTimeValue"
@@ -20,8 +14,9 @@
             @date-change="onTimeChange"
           />
         </div>
-      </div>
-      </div>
+          </template>
+        </WorkspacePageHeader>
+        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="DIALYSIS" />
 
       <!-- dataentry -->
       <div v-show="activeMenu === 'data'" class="content-panel">
@@ -667,6 +662,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import SpecialtyCarePlans from '@/components/care-plan/SpecialtyCarePlans.vue'
 import DOMPurify from 'dompurify';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
@@ -1967,3 +1963,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped src="./dialysis-manager.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.toolbar { align-items: center; gap: 10px; }
+.toolbar :deep(.el-button) { min-height: 44px; margin: 0; }
+@media (max-width: 640px) { .record-highlight { flex-wrap: wrap; } .record-actions { display: flex; flex-wrap: wrap; gap: 10px; } .record-actions :deep(.el-button) { flex: 1; margin: 0; min-height: 44px; } }
+</style>

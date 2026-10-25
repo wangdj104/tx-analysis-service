@@ -2,16 +2,7 @@
   <el-container class="module-page health-analysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>{{ currentTitle }}</h1>
-                <p class="subtitle">{{ currentSubtitle }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader title="Health insights" description="Explore patterns in your records and prepare for the next step in care." eyebrow="UNDERSTAND & REVIEW"><el-tag effect="plain">{{ currentTitle }}</el-tag></WorkspacePageHeader>
 
         <div v-if="activeTab === 'complication'" class="content-panel">
           <ComplicationTrackingManager />
@@ -43,6 +34,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ComplicationTrackingManager from '@/views/ComplicationTrackingManager.vue';
@@ -91,129 +83,13 @@ watch(() => route.query.tab, (newTab) => {
 <style scoped src="@/styles/module-layout.css"></style>
 
 <style scoped>
-/* ============ sidebar (Phoneenddrawer)  ============ */
-.health-analysis-manager .menu-toggle {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: var(--paper);
-  border: 1px solid var(--app-border, #e2e8f0);
-  cursor: pointer;
-  flex-shrink: 0;
-  font-size: 18px;
-  color: var(--ink-700);
-  box-shadow: var(--app-shadow-xs, 0 1px 2px rgb(15 23 42 / 6%));
-}
-
-/* penetrateto childcomponent HealthAnalysisModuleSidebar within sidebar */
-.health-analysis-manager :deep(.side-menu) {
-  background: linear-gradient(180deg, var(--care-50) 0%, var(--care-50) 60%, var(--surface-subtle) 100%);
-  box-shadow: 4px 0 24px rgb(15 23 42 / 8%);
-  border-right: 1px solid rgb(226 232 240 / 0.8);
-  transition: left 0.28s ease;
-}
-
-.health-analysis-manager :deep(.side-menu .el-menu) {
-  border-right: none;
-  background: transparent !important;
-  padding: 12px 6px 8px;
-}
-
-.health-analysis-manager :deep(.side-menu .el-menu-item) {
-  border-radius: 10px;
-  margin: 2px 0;
-  height: 44px;
-  line-height: 44px;
-  font-weight: 500;
-  transition: all 0.2s ease;
-}
-
-.health-analysis-manager :deep(.side-menu .el-menu-item:hover) {
-  background: rgb(99 102 241 / 8%) !important;
-}
-
-.health-analysis-manager :deep(.side-menu .el-menu-item.is-active) {
-  background: linear-gradient(90deg, rgb(79 106 246 / 15%) 0%, rgb(99 102 241 / 5%) 100%) !important;
-  color: var(--care-700) !important;
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 0 var(--care-700);
-}
-
-.health-analysis-manager .sidebar-mask {
-  position: fixed;
-  inset: 52px 0 0 0;
-  background: rgb(15 23 42 / 45%);
-  backdrop-filter: blur(2px);
-  z-index: 1001;
-}
-
-@media (max-width: 768px) {
-  .health-analysis-manager :deep(.side-menu) {
-    position: fixed !important;
-    left: -240px;
-    top: 52px;
-    bottom: 0;
-    z-index: 1002;
-    width: 240px !important;
-  }
-
-  .health-analysis-manager :deep(.side-menu.mobile-show) {
-    left: 0;
-  }
-
-  .health-analysis-manager .page-inner {
-    padding: 12px 14px 24px;
-  }
-
-  .health-analysis-manager .page-header {
-    padding: 14px 16px;
-  }
-
-  /* childmodulecontentpanelPhoneendwithinmargin */
-  .health-analysis-manager :deep(.module-page .content-panel) {
-    padding: 12px 14px !important;
-  }
-}
-
-/* childmodulenestedfitconfigure: letchildmoduleselffitshouldcontainerpagelayout */
-
-/* childmodule-pagenot againfill the viewporthighlevel, changefor selffitshould */
-:deep(.module-page) {
-  height: auto !important;
-  background: transparent !important;
-  border: none !important;
-}
-
-/* childmodule el-containernot againfixedsethighlevel */
-:deep(.module-page > .el-container),
-:deep(.module-page.el-container) {
-  height: auto !important;
-  min-height: 0 !important;
-}
-
-/* childmoduleel-maingoremovepadding and overflowlimit */
-:deep(.module-page .el-main) {
-  padding: 0 !important;
-  overflow: visible !important;
-  height: auto !important;
-}
-
-/* childmodule page-innerCancelmax-width and padding (outsidelayeralready has )  */
-:deep(.module-page .page-inner) {
-  max-width: none !important;
-  padding: 0 !important;
-}
-
-/* hidechildmoduleyourself page-header (containerpagealready has systemoneheader)  */
-:deep(.module-page .page-header) {
-  display: none !important;
-}
-
-/* childmodulecontent-panelnot againneedneedanimation (avoiddelay)  */
-:deep(.module-page .content-panel) {
-  animation: none !important;
-}
+.health-analysis-manager .page-inner { max-width: 1400px; }
+.health-analysis-manager > .main-content { overflow: visible; }
+.health-analysis-manager .content-panel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.health-analysis-manager :deep(.module-page) { height: auto; min-height: 0; background: transparent; border: 0; }
+.health-analysis-manager :deep(.module-page > .el-container), .health-analysis-manager :deep(.module-page.el-container) { height: auto; min-height: 0; }
+.health-analysis-manager :deep(.module-page .el-main) { padding: 0; overflow: visible; height: auto; }
+.health-analysis-manager :deep(.module-page .page-inner) { max-width: none; padding: 0; }
+.health-analysis-manager :deep(.module-page .content-panel) { animation: none; }
+@media (max-width: 768px) { .health-analysis-manager .page-inner { padding: 18px 14px 26px; } }
 </style>

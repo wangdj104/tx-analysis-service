@@ -2,22 +2,15 @@
   <el-container class="module-page dialysis-manager dry-weight-page">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>{{ pageTitle }}</h1>
-                <p class="subtitle">{{ pageSubtitle }}</p>
-              </div>
-            </div>
-          </div>
-          <el-tabs v-model="activeMenu" class="dw-sub-tabs">
+        <WorkspacePageHeader  :title="pageTitle" :description="pageSubtitle" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
+        </WorkspacePageHeader>
+        <el-tabs v-model="activeMenu" class="dw-sub-tabs">
             <el-tab-pane label="月度列表" name="list" />
             <el-tab-pane label="趋势概览" name="trend" />
             <el-tab-pane label="变更记录" name="history" />
             <el-tab-pane label="使用说明" name="guide" />
           </el-tabs>
-        </div>
 
         <div class="content-panel" v-loading="dryWeightLoading">
           <!-- trendoverview -->
@@ -201,6 +194,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { listDryWeights, saveDryWeight, deleteDryWeight } from '@/api/dryWeight.js';
@@ -657,4 +651,17 @@ onUnmounted(() => {
     font-size: 11px;
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.dry-weight-page .dw-sub-tabs { margin-top: -12px; margin-bottom: 8px; }
+.dry-weight-page .dw-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.dry-weight-page .dw-stat-card { background: var(--paper); animation: none; transition: none; }
+.dry-weight-page .dw-stat-card:hover { transform: none; box-shadow: none; }
+.dry-weight-page .dw-stat-label { font-size: 14px; line-height: 1.6; }
+@media (max-width: 900px) { .dry-weight-page .dw-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .dry-weight-page .dw-stat-card { padding: 14px 12px; } }
 </style>

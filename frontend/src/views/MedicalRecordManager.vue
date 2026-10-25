@@ -1,7 +1,7 @@
 <template>
   <el-container class="module-page medical-record-manager">
     <section v-if="focusedMode" class="focused-source">
-      <h1>{{ correctionCopy.linkedTitle }}</h1>
+      <WorkspacePageHeader :title="correctionCopy.linkedTitle" eyebrow="Source record" />
       <h2>{{ knownPatientName(currentPatientId) || correctionCopy.patientProfile }}</h2>
       <p v-if="currentPatientId != null">{{ correctionCopy.patientId }} {{ currentPatientId }}</p>
       <template v-if="focusedPatientConflict"><p role="alert">{{ correctionCopy.patientConflict }}</p><button type="button" @click="recoverCurrentPatient">{{ correctionCopy.recoverPatient }}</button></template>
@@ -9,14 +9,9 @@
     </section>
     <el-main v-if="!focusedMode" class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar record-heading">
-            <div class="left">
-              <div>
-                <h1>{{ pageTitle }}</h1>
-                <p class="subtitle">{{ pageSubtitle }}</p>
-              </div>
-            </div>
+        <WorkspacePageHeader  :title="pageTitle" :description="pageSubtitle" eyebrow="Personal care · Records">
+          <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
+          <template #actions>
             <img
               class="record-heading-art"
               :src="recordsCareSmall"
@@ -27,8 +22,8 @@
               alt=""
               decoding="async"
             />
-          </div>
-        </div>
+          </template>
+        </WorkspacePageHeader>
 
         <div class="content-panel">
         <!-- Upload and Recognize -->
@@ -638,19 +633,19 @@
       <p class="submission-patient">Editing for: {{ patientIdentity(editForm.patientId, editForm.patientName) }}</p>
       <el-form :disabled="editLocked" :model="editForm" label-width="100px">
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Patient">
               <PatientSelect :disabled="editLocked" v-model="editForm.patientId" placeholder="Select a patient" filterable style="width: 100%" :patients="patientList" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Report date">
               <el-date-picker :disabled="editLocked" v-model="editForm.recordDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Record type">
               <el-select :disabled="editLocked" v-model="editForm.recordType" placeholder="Select" style="width: 100%">
                 <el-option label="Blood test" value="BLOOD" />
@@ -664,19 +659,19 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Hospital">
               <el-input :disabled="editLocked" v-model="editForm.hospitalName" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Clinician">
               <el-input :disabled="editLocked" v-model="editForm.doctorName" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Notes">
               <el-input :disabled="editLocked" v-model="editForm.remark" type="textarea" :rows="1" />
             </el-form-item>
@@ -783,6 +778,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import PatientSelect from '@/components/PatientSelect.vue';
 import MedicalReviewWorkflowDialog from '@/components/medical-record/MedicalReviewWorkflowDialog.vue';
 import { medicalReviewWorkflowCopy as workflowCopy } from '@/components/medical-record/medicalReviewWorkflowCopy';
@@ -2135,16 +2131,7 @@ watch(currentPatientId, (newVal, oldVal) => {
 .current-review-summary :deep(.el-tag) { height: auto; white-space: normal; line-height: 1.5; }
 .current-review-notice { color: var(--ink-600); }
 .source-reported-flag { display: block; margin-top: 6px; color: var(--ink-600); }
-.medical-record-manager .top-bar.record-heading {
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 24px;
-  min-height: 128px;
-  padding: 14px 22px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: linear-gradient(110deg, var(--care-50) 0%, var(--warning-soft) 100%);
-}
+
 
 .record-heading .left {
   flex: 1;
@@ -2164,11 +2151,7 @@ watch(currentPatientId, (newVal, oldVal) => {
 }
 
 @media (max-width: 768px) {
-  .medical-record-manager .top-bar.record-heading {
-    gap: 12px;
-    min-height: 108px;
-    padding: 12px;
-  }
+
 
   .record-heading-art {
     flex-basis: 96px;
@@ -2409,4 +2392,21 @@ watch(currentPatientId, (newVal, oldVal) => {
 .trend-status-tag :deep(.el-tag__content) {
   min-width: 0;
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.record-heading-art { width: 108px; flex-basis: 108px; border-radius: 14px; }
+.upload-panel { max-width: 1080px; margin-inline: auto; }
+.upload-text { font-size: 14px; line-height: 1.8; }
+.recognize-result { margin-top: 28px; }
+.focused-source { width: 100%; max-width: 1080px; margin-inline: auto; }
+.submission-patient { padding: 12px 16px; border-radius: 10px; background: var(--care-50); font-size: 14px; line-height: 1.7; }
+@media (max-width: 640px) { .record-heading-art { width: 88px; flex-basis: 88px; } .upload-form :deep(.el-form-item__label) { white-space: normal; line-height: 1.5; } }
+</style>
+
+<style scoped>
+@media (max-width: 600px) { .medical-record-manager :deep(.workspace-page-heading__actions) { display: none; } }
 </style>

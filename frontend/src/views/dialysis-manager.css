@@ -6,11 +6,11 @@
 }
 
 .dialysis-manager .side-menu {
-  background: linear-gradient(180deg, var(--care-50) 0%, var(--care-50) 60%, var(--surface-subtle) 100%);
-  box-shadow: 4px 0 24px rgb(15 23 42 / 8%);
+  background: var(--paper);
+  box-shadow: none;
   transition: left 0.28s ease;
   overflow: hidden;
-  border-right: 1px solid rgb(226 232 240 / 0.8);
+  border-right: 1px solid var(--line);
 }
 
 .dialysis-manager .side-menu .el-menu {
@@ -29,11 +29,11 @@
 }
 
 .dialysis-manager .side-menu .el-menu-item:hover {
-  background: rgb(99 102 241 / 8%) !important;
+  background: var(--care-50) !important !important;
 }
 
 .dialysis-manager .side-menu .el-menu-item.is-active {
-  background: linear-gradient(90deg, rgb(79 106 246 / 15%) 0%, rgb(99 102 241 / 5%) 100%) !important;
+  background: var(--care-50) !important !important;
   color: var(--care-700) !important;
   font-weight: 600;
   box-shadow: inset 3px 0 0 0 var(--care-700);
@@ -52,52 +52,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.dialysis-manager .page-header {
-  background: var(--app-header-gradient);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
-  padding: 20px 24px;
-  margin-bottom: 0;
-  box-shadow: var(--app-shadow-panel);
-  position: relative;
-  overflow: hidden;
-}
-
-.dialysis-manager .page-header::before {
-  content: '';
-  position: absolute;
-  top: -40px;
-  right: -40px;
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgb(79 106 246 / 8%) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.dialysis-manager .page-header::after {
-  content: '';
-  position: absolute;
-  bottom: -60px;
-  right: 20%;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgb(124 58 237 / 5%) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.dialysis-manager .page-header :deep(.el-radio-button__inner) {
-  border-radius: 8px;
-  padding: 5px 16px;
-}
-
-.dialysis-manager .page-header :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-  background: var(--app-brand-mid);
-  border-color: var(--app-brand-mid);
-  box-shadow: 0 2px 8px rgb(99 102 241 / 35%);
 }
 
 .dialysis-manager .top-bar {
@@ -142,12 +96,12 @@
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-xl);
   padding: 20px 24px;
-  box-shadow: var(--app-shadow-panel);
-  transition: box-shadow 0.3s ease;
+  box-shadow: none;
+  transition: none;
 }
 
 .dialysis-manager .content-panel:hover {
-  box-shadow: var(--app-shadow-lifted);
+  box-shadow: none;
 }
 
 .dialysis-manager .toolbar {
@@ -245,7 +199,7 @@
 
 .dialysis-manager .form-preview--danger {
   border-color: var(--danger-soft);
-  background: #fef2f2;
+  background: var(--danger-soft);
 }
 
 .dialysis-manager .form-preview--danger .form-preview__status {
@@ -286,37 +240,14 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 16px 20px;
   align-items: center;
-  padding: 28px 32px;
+  padding: 24px;
   border-radius: 20px;
-  background: linear-gradient(135deg, var(--care-700) 0%, var(--care-700) 38%, var(--care-700) 100%);
-  color: var(--on-accent);
-  box-shadow: 0 12px 40px rgb(79 106 246 / 28%);
+  background: var(--paper);
+  color: var(--ink-950);
+  box-shadow: none;
   position: relative;
   overflow: hidden;
-}
-
-.dialysis-manager .analysis-hero::before {
-  content: '';
-  position: absolute;
-  right: -60px;
-  top: -80px;
-  width: 180px;
-  height: 180px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 5%);
-  pointer-events: none;
-}
-
-.dialysis-manager .analysis-hero::after {
-  content: '';
-  position: absolute;
-  left: 40%;
-  bottom: -80px;
-  width: 280px;
-  height: 160px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 5%);
-  pointer-events: none;
+  border: 1px solid var(--line);
 }
 
 .dialysis-manager .hero-left {
@@ -365,7 +296,7 @@
 }
 
 .dialysis-manager .hero-quick-item .q-label {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 
@@ -388,7 +319,7 @@
 
 .dialysis-manager .hero-ring {
   --ring-active: var(--warning);
-  --ring-track: rgb(255 255 255 / 35%);
+  --ring-track: var(--line);
   --progress: 0;
   width: 108px;
   height: 108px;
@@ -452,7 +383,7 @@
 }
 
 .dialysis-manager .ring-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-500);
   margin-top: 3px;
@@ -462,8 +393,8 @@
   margin: 10px 0 0;
   font-size: 12px;
   font-weight: 500;
-  color: var(--on-accent);
-  text-shadow: 0 1px 3px rgb(15 23 42 / 35%);
+  color: var(--ink-600);
+  text-shadow: none;
 }
 
 .dialysis-manager .hero-status {
@@ -481,12 +412,12 @@
   gap: 8px;
   padding: 8px 14px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--on-accent);
-  background: rgb(15 23 42 / 22%);
-  border: 1px solid rgb(255 255 255 / 28%);
-  text-shadow: 0 1px 2px rgb(15 23 42 / 25%);
+  color: var(--ink-700);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  text-shadow: none;
 }
 
 .dialysis-manager .status-pill .pill-num {
@@ -495,8 +426,9 @@
 }
 
 .dialysis-manager .status-pill.ok {
-  background: rgb(110 231 183 / 25%);
-  border-color: rgb(110 231 183 / 40%);
+  background: var(--success-soft);
+  border-color: var(--success-soft);
+  color: var(--success);
 }
 
 .dialysis-manager .insight-strip {
@@ -528,7 +460,7 @@
 }
 
 .dialysis-manager .insight-chip.chip-danger {
-  background: #fef2f2;
+  background: var(--danger-soft);
   border-color: var(--danger-soft);
   color: var(--danger);
 }
@@ -592,7 +524,7 @@
 }
 
 .dialysis-manager .metric-cell.level-danger {
-  background: #fef2f2;
+  background: var(--danger-soft);
   border-color: var(--danger-soft);
 }
 
@@ -607,14 +539,14 @@
 
 .dialysis-manager .cell-hint {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--line-strong);
   margin-bottom: 2px;
 }
 
 .dialysis-manager .cell-label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-500);
   margin-bottom: 4px;
 }
@@ -626,7 +558,7 @@
 }
 
 .dialysis-manager .cell-value small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ink-500);
   margin-left: 2px;
@@ -1010,7 +942,7 @@
 }
 
 .dialysis-manager .date-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-500);
 }
 
@@ -1040,7 +972,7 @@
 }
 
 .dialysis-manager .num-cell .unit {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ink-500);
 }
@@ -1116,7 +1048,7 @@
 }
 
 .dialysis-manager .bp-chip--all-alert {
-  background: #fef2f2;
+  background: var(--danger-soft);
 }
 
 .dialysis-manager .bp-chip--partial {
@@ -1251,7 +1183,7 @@
 }
 
 .dialysis-manager .date-block .date-week {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-500);
 }
 
@@ -1271,7 +1203,7 @@
 
 .dialysis-manager .hl-label {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink-500);
   margin-bottom: 4px;
 }
@@ -1284,7 +1216,7 @@
 }
 
 .dialysis-manager .hl-value small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ink-500);
 }
@@ -1318,7 +1250,7 @@
 
 .dialysis-manager .record-grid .cell label {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink-500);
   margin-bottom: 3px;
 }
@@ -1398,37 +1330,14 @@
 }
 
 .dialysis-manager .ai-hero {
-  padding: 24px 28px;
+  padding: 24px;
   border-radius: 20px;
-  background: linear-gradient(135deg, var(--care-700) 0%, var(--care-700) 42%, var(--care-700) 100%);
-  color: var(--on-accent);
-  box-shadow: 0 12px 40px rgb(79 106 246 / 28%);
+  background: var(--paper);
+  color: var(--ink-950);
+  box-shadow: none;
   position: relative;
   overflow: hidden;
-}
-
-.dialysis-manager .ai-hero::before {
-  content: '';
-  position: absolute;
-  right: -40px;
-  top: -60px;
-  width: 200px;
-  height: 200px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 8%);
-  pointer-events: none;
-}
-
-.dialysis-manager .ai-hero::after {
-  content: '';
-  position: absolute;
-  left: 30%;
-  bottom: -70px;
-  width: 240px;
-  height: 140px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 5%);
-  pointer-events: none;
+  border: 1px solid var(--line);
 }
 
 .dialysis-manager .ai-hero-top {
@@ -1456,9 +1365,10 @@
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-  background: rgb(255 255 255 / 18%);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgb(255 255 255 / 25%);
+  background: var(--care-50);
+  backdrop-filter: none;
+  border: 1px solid var(--line);
+  color: var(--care-700);
 }
 
 .dialysis-manager .ai-hero-title {
@@ -1484,38 +1394,38 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: rgb(255 255 255 / 14%);
-  border: 1px solid rgb(255 255 255 / 22%);
-  backdrop-filter: blur(10px);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  backdrop-filter: none;
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter) {
-  background: rgb(255 255 255 / 12%);
-  border-color: rgb(255 255 255 / 28%);
+  background: var(--surface-subtle);
+  border-color: var(--line);
   box-shadow: none;
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter__dims) {
-  background: rgb(255 255 255 / 10%);
-  border-color: rgb(255 255 255 / 22%);
+  background: var(--surface-subtle);
+  border-color: var(--line);
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter__tab) {
-  color: var(--on-accent);
+  color: var(--ink-700);
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter__tab.is-active) {
   background: var(--paper);
-  color: var(--care-700);
+  color: var(--ink-700);
   box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter__picker-label) {
-  color: var(--on-accent);
+  color: var(--ink-700);
 }
 
 .dialysis-manager .ai-hero-filters :deep(.time-scope-filter__date-input .el-input__wrapper) {
-  background: color-mix(in srgb, var(--paper) 95%, transparent);
+  background: var(--surface-subtle);
   box-shadow: none;
 }
 
@@ -1536,19 +1446,20 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
-  background: rgb(255 255 255 / 16%);
-  border: 1px solid rgb(255 255 255 / 22%);
+  background: var(--care-50);
+  border: 1px solid var(--line);
+  color: var(--care-700);
 }
 
 .dialysis-manager .ai-model-badge {
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: rgb(255 255 255 / 22%);
-  color: color-mix(in srgb, var(--paper) 95%, transparent);
+  background: var(--surface-subtle);
+  color: var(--ink-700);
 }
 
 .dialysis-manager .ai-workspace {
@@ -1827,6 +1738,9 @@
     bottom: 0;
     z-index: 1002;
     width: 240px !important;
+    background: var(--paper);
+    box-shadow: none;
+    border-right: 1px solid var(--line);
   }
 
   .dialysis-manager .side-menu.mobile-show {
@@ -1835,11 +1749,6 @@
 
   .dialysis-manager .page-inner {
     padding: 12px 14px 24px;
-  }
-
-  .dialysis-manager .page-header {
-    padding: 14px 16px;
-    border-radius: var(--app-radius-lg);
   }
 
   .dialysis-manager .ai-hero {
@@ -1855,6 +1764,9 @@
   .dialysis-manager .ai-hero-filters {
     width: 100%;
     justify-content: stretch;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+    backdrop-filter: none;
   }
 
   .dialysis-manager .ai-hero-title {
@@ -1907,6 +1819,8 @@
   .dialysis-manager .content-panel {
     padding: 12px 14px;
     border-radius: var(--app-radius-lg);
+    box-shadow: none;
+    transition: none;
   }
 
   .dialysis-manager .chart {
@@ -1995,12 +1909,10 @@
     padding: 10px 12px 20px;
   }
 
-  .dialysis-manager .page-header {
-    padding: 12px 14px;
-  }
-
   .dialysis-manager .content-panel {
     padding: 10px 12px;
+    box-shadow: none;
+    transition: none;
   }
 
   .dialysis-manager .record-cards {
@@ -2120,3 +2032,11 @@
     margin-right: 0;
   }
 }
+/* Dialysis controls keep readable labels and reachable actions on small screens. */
+.dialysis-manager .toolbar { align-items: center; }
+.dialysis-manager .toolbar .el-button, .dialysis-manager .ai-toolbar-actions .el-button { min-height: 44px; margin: 0; }
+.dialysis-manager .hero-quick { gap: 20px 28px; }
+.dialysis-manager .hero-quick-item .q-label { font-size: 13px; opacity: 1; color: var(--ink-500); }
+.dialysis-manager .ai-hero-desc { max-width: 68ch; font-size: 14px; line-height: 1.8; color: var(--ink-500); opacity: 1; }
+.dialysis-manager .ai-hero-meta { flex-wrap: wrap; }
+@media (max-width: 640px) { .dialysis-manager .form-preview { margin-left: 0; } .dialysis-manager .form-preview__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dialysis-manager .list-panel-title { flex-wrap: wrap; row-gap: 8px; } }

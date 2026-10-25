@@ -2,22 +2,17 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="NUTRITION" />
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>营养评估</h1>
-                <p class="subtitle">评估透析患者营养状态，跟踪 SGA 评分和生化指标变化趋势。</p>
-              </div>
-            </div>
+        <WorkspacePageHeader  :heading-level="2" title="营养评估" description="评估透析患者营养状态，跟踪 SGA 评分和生化指标变化趋势。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
+          <template #actions>
             <div class="right">
               <el-button type="primary" @click="showAddDialog">
                 <el-icon><Plus /></el-icon>新增评估
               </el-button>
             </div>
-          </div>
-        </div>
+          </template>
+        </WorkspacePageHeader>
+        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="NUTRITION" />
 
         <div class="content-panel">
           <!-- list -->
@@ -167,6 +162,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import SpecialtyCarePlans from '@/components/care-plan/SpecialtyCarePlans.vue'
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
@@ -373,4 +369,14 @@ onUnmounted(() => {
     margin-bottom: 8px;
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.toolbar { align-items: center; justify-content: space-between; }
+.toolbar :deep(.el-button) { min-height: 44px; }
+.list-panel-title { min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 640px) { .toolbar { align-items: flex-start; gap: 12px; } .toolbar :deep(.el-button) { margin: 0; } }
 </style>

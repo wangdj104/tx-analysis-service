@@ -1,9 +1,10 @@
 <template>
   <main class="settings-page">
-    <header>
-      <div><h1>通知设置</h1><p>配置用药、预约、库存和照护提醒，Webhook 消息由后台服务发送。</p></div>
-      <el-button type="primary" @click="openCreate">新增渠道</el-button>
-    </header>
+    <WorkspacePageHeader  title="通知设置" description="配置用药、预约、库存和照护提醒，Webhook 消息由后台服务发送。" eyebrow="平台设置">
+          <template #actions>
+            <el-button type="primary" @click="openCreate">新增渠道</el-button>
+          </template>
+        </WorkspacePageHeader>
     <section class="browser-card">
       <div><b>浏览器通知</b><p>应用保持打开且已选择患者时，系统每 30 秒检查一次到期用药任务。</p></div>
       <el-button @click="enableBrowser">{{ browserStatus }}</el-button>
@@ -34,6 +35,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { deleteNotificationChannel, listNotificationChannels, saveNotificationChannel, testNotificationChannel } from '@/api/notificationChannel'
@@ -59,4 +61,18 @@ async function enableBrowser(){ if(!('Notification' in window)){ ElMessage.warni
 onMounted(load)
 </script>
 
-<style scoped>.settings-page{max-width:1100px;margin:0 auto;padding:32px}.settings-page>header,.browser-card,.channel-card{display:flex;align-items:center;justify-content:space-between;gap:16px}.settings-page h1{margin:0 0 6px}.settings-page p{margin:0;color:var(--ink-500);line-height:1.55}.browser-card,.channel-list{margin-top:18px;padding:20px;background:var(--paper);border:1px solid var(--line);border-radius:16px}.channel-card{padding:16px;border-bottom:1px solid var(--line)}.channel-card>div:first-child{flex:1;min-width:0}.channel-card>div:last-child{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px}.channel-card .el-button+.el-button{margin-left:0}.channel-card:last-child{border-bottom:0}.channel-card small{color:var(--ink-500)}.form-note{margin:-4px 0 18px 110px;color:var(--ink-500)}@media(max-width:700px){.settings-page{padding:20px 14px}.settings-page>header,.browser-card{align-items:flex-start;flex-direction:column}.settings-page>header>.el-button,.browser-card>.el-button{width:100%}.channel-list{padding:8px 14px}.channel-card{display:grid;grid-template-columns:1fr auto;align-items:start;padding:16px 0}.channel-card>div:last-child{grid-column:1/-1;justify-content:flex-start}.form-note{margin:-4px 0 18px}.channel-card :deep(.el-button){min-height:40px}}</style>
+<style scoped>.settings-page{max-width:1100px;margin:0 auto;padding:32px}.browser-card,.channel-card{display:flex;align-items:center;justify-content:space-between;gap:16px}.settings-page h1{margin:0 0 6px}.settings-page p{margin:0;color:var(--ink-500);line-height:1.55}.browser-card,.channel-list{margin-top:18px;padding:20px;background:var(--paper);border:1px solid var(--line);border-radius:16px}.channel-card{padding:16px;border-bottom:1px solid var(--line)}.channel-card>div:first-child{flex:1;min-width:0}.channel-card>div:last-child{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px}.channel-card .el-button+.el-button{margin-left:0}.channel-card:last-child{border-bottom:0}.channel-card small{color:var(--ink-500)}.form-note{margin:-4px 0 18px 110px;color:var(--ink-500)}@media(max-width:700px){.settings-page{padding:20px 14px}.browser-card{align-items:flex-start;flex-direction:column}.browser-card>.el-button{width:100%}.channel-list{padding:8px 14px}.channel-card{display:grid;grid-template-columns:1fr auto;align-items:start;padding:16px 0}.channel-card>div:last-child{grid-column:1/-1;justify-content:flex-start}.form-note{margin:-4px 0 18px}.channel-card :deep(.el-button){min-height:40px}}</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.channel-list { padding: 4px 24px; }
+.browser-card { align-items: flex-start; padding: 24px; }
+.browser-card b, .channel-card b { font-size: 16px; line-height: 1.6; }
+.browser-card p, .channel-card p { margin-top: 6px; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.channel-card { padding: 22px 0; gap: 20px; }
+.channel-card small { display: block; margin-top: 8px; font-size: 13px; }
+.browser-card :deep(.el-button), .channel-card :deep(.el-button) { min-height: 44px; }
+@media (max-width: 700px) { .channel-list { padding-inline: 18px; } .browser-card { padding: 20px; } }
+</style>

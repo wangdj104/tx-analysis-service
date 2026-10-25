@@ -3,15 +3,9 @@
     <el-main class="main-content">
       <div class="page-inner">
         <el-alert v-if="timelineLocator && timelineLocator.patientId!==currentPatientId" type="warning" :closable="false" :title="`请选择患者档案 #${timelineLocator.patientId} 以查看这条原始测量。`" />
-        <div class="page-header bp-hero">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>血压血糖记录</h1>
-                <p class="subtitle">记录日常血压、血糖自我监测数据，跟踪变化趋势。</p>
-              </div>
-            </div>
-            <div v-if="rawOpen && raw.state.phase==='ready'" class="bp-summary" aria-label="记录概览">
+        <WorkspacePageHeader  title="血压血糖记录" description="记录日常血压、血糖自我监测数据，跟踪变化趋势。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong> · {{ currentPatientName }}</p>
+          <div v-if="rawOpen && raw.state.phase==='ready'" class="bp-summary" aria-label="记录概览">
               <div class="summary-item">
                 <span class="summary-label">{{ot('pageCount')}}</span>
                 <strong>{{ records.length }}</strong>
@@ -27,8 +21,7 @@
                 <small>{{ latestBgAt }}</small>
               </div>
             </div>
-          </div>
-        </div>
+        </WorkspacePageHeader>
 
         <TrustedMeasurementTrend ref="trustedTrend" :patient-id="currentPatientId" :patient-name="currentPatientName" @changed="refreshRecords" />
         <details class="measurement-legacy-entry" @toggle="legacyFollowUpsVisible=$event.target.open"><summary>{{measurementText('legacyFollowUps')}}</summary><FollowUpList v-if="legacyFollowUpsVisible" :patient-id="currentPatientId" /></details>
@@ -217,6 +210,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import {measurementFits,sameMeasurementDecimal} from '@/utils/measurementNumbers';
 import TrustedMeasurementTrend from '@/components/measurement-read-model/TrustedMeasurementTrend.vue';
 import {measurementText} from '@/utils/measurementReadModelCopy';
@@ -670,11 +664,7 @@ watch([()=>sourceRoute.fullPath,currentPatientId,()=>originalMode.value,()=>raw.
   max-width: 1400px;
 }
 
-.bp-hero {
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(5, 150, 105, 0.07)),
-    var(--paper);
-}
+
 
 .bp-summary {
   display: grid;
@@ -943,4 +933,19 @@ body.care-senior .records-tools {
 body.care-senior .records-tools .filter-switch :deep(.el-radio-button__inner) {
   font-size: 18px;
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.bp-summary { width: 100%; max-width: 760px; margin-top: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.bp-summary .summary-item { border: 0; border-radius: 0; border-left: 1px solid var(--line); background: transparent; padding: 4px 18px; }
+.bp-summary .summary-item:first-child { border-left: 0; padding-left: 0; }
+.bp-summary .summary-label { font-size: 13px; }
+.panel-head, .records-toolbar { flex-wrap: wrap; background: var(--paper); }
+.panel-head .list-panel-title { font-size: 17px; }
+.measurement-read-model { margin: 16px 0; }
+.measurement-read-model button, .measurement-legacy-entry summary { min-height: 44px; }
+@media (max-width: 640px) { .bp-summary { grid-template-columns: 1fr; gap: 12px; } .bp-summary .summary-item { border-left: 0; padding: 0; } .measure-switch { display: flex; flex-wrap: wrap; width: 100%; } .measure-switch :deep(.el-radio-button) { flex: 1 1 140px; } }
 </style>

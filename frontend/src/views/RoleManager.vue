@@ -2,22 +2,13 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>Role Management</h1>
-                <p class="subtitle">Manage roles and menu permissions</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="content-panel">
-          <div class="toolbar">
-            <el-button v-if="isAdmin" type="primary" @click="showAddDialog">
+        <WorkspacePageHeader  title="Role Management" description="Manage roles and menu permissions" eyebrow="Platform settings">
+        <template #actions><el-button v-if="isAdmin" type="primary" @click="showAddDialog">
               <el-icon><Plus /></el-icon>Add role
-            </el-button>
-          </div>
+            </el-button></template>
+        </WorkspacePageHeader>
+        <div class="content-panel">
+
           <el-table :data="roles" stripe class="app-data-table">
             <el-table-column v-if="roleColVisible('roleCode')" prop="roleCode" label="Code" min-width="108" />
             <el-table-column v-if="roleColVisible('roleName')" prop="roleName" label="Name" min-width="108" />
@@ -51,7 +42,7 @@
     </el-main>
 
     <!-- Add/EditRole -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit role' : 'Add role'" width="520px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit role' : 'Add role'" width="min(520px, 94vw)" destroy-on-close>
       <el-form :model="form" label-width="90px" :rules="rules" ref="formRef">
         <el-form-item label="Role code" prop="roleCode">
           <el-input v-model="form.roleCode" :disabled="isEdit || form.roleCode === 'admin'" placeholder="for example : editor" />
@@ -76,7 +67,7 @@
     </el-dialog>
 
     <!-- configurationMenuPermission -->
-    <el-dialog v-model="menuDialogVisible" title="Configure menu permissions" width="520px" destroy-on-close>
+    <el-dialog v-model="menuDialogVisible" title="Configure menu permissions" width="min(520px, 94vw)" destroy-on-close>
       <el-alert v-if="currentRole?.roleCode === 'admin'" title="Administrator menu permissions cannot be edited here. Database maintenance is required to change them." type="warning" :closable="false" style="margin-bottom: 16px" />
       <el-tree
         ref="menuTreeRef"
@@ -97,6 +88,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getRoleList, saveRole, deleteRole, getRoleMenus, assignMenus } from '@/api/role.js';
@@ -265,3 +257,13 @@ onMounted(() => {
 </script>
 
 <style scoped src="@/styles/module-layout.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.content-panel { min-width: 0; }
+.content-panel :deep(.el-table__row .cell) { padding-top: 8px; padding-bottom: 8px; line-height: 1.7; }
+:deep(.el-tree-node__content) { height: auto; min-height: 40px; padding-block: 4px; }
+:deep(.el-tree-node__label) { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+</style>

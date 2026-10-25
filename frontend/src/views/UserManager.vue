@@ -2,22 +2,13 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>User Management</h1>
-                <p class="subtitle">Manage user accounts and role assignments</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="content-panel">
-          <div class="toolbar">
-            <el-button v-if="isAdmin" type="primary" @click="showAddDialog">
+        <WorkspacePageHeader  title="User Management" description="Manage user accounts and role assignments" eyebrow="Platform settings">
+        <template #actions><el-button v-if="isAdmin" type="primary" @click="showAddDialog">
               <el-icon><Plus /></el-icon>Add user
-            </el-button>
-          </div>
+            </el-button></template>
+        </WorkspacePageHeader>
+        <div class="content-panel">
+
           <el-table :data="users" stripe class="app-data-table">
             <el-table-column v-if="userColVisible('username')" prop="username" label="Username" min-width="108" />
             <el-table-column v-if="userColVisible('realName')" prop="realName" label="Name" min-width="100" />
@@ -52,7 +43,7 @@
     </el-main>
 
     <!-- Add/Edituser -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit user' : 'Add user'" width="520px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit user' : 'Add user'" width="min(520px, 94vw)" destroy-on-close>
       <el-form :model="form" label-width="90px" :rules="rules" ref="formRef">
         <el-form-item label="Username" prop="username">
           <el-input v-model="form.username" :disabled="isEdit" placeholder="Enter your username" />
@@ -83,7 +74,7 @@
     </el-dialog>
 
     <!-- assignRole -->
-    <el-dialog v-model="roleDialogVisible" title="Assign roles" width="400px" destroy-on-close>
+    <el-dialog v-model="roleDialogVisible" title="Assign roles" width="min(400px, 94vw)" destroy-on-close>
       <el-checkbox-group v-model="selectedRoleIds">
         <el-checkbox v-for="role in roles" :key="role.id" :value="role.id">{{ role.roleName }}</el-checkbox>
       </el-checkbox-group>
@@ -94,7 +85,7 @@
     </el-dialog>
 
     <!-- ResetPassword -->
-    <el-dialog v-model="resetDialogVisible" title="Reset password" width="400px" destroy-on-close>
+    <el-dialog v-model="resetDialogVisible" title="Reset password" width="min(400px, 94vw)" destroy-on-close>
       <el-form :model="resetForm" label-width="100px">
         <el-form-item label="New Password" required>
           <el-input v-model="resetForm.newPassword" type="password" placeholder="At least 10 characters, including letters, numbers, and special characters" show-password />
@@ -109,6 +100,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getUserList, saveUser, updateUser, deleteUser, resetPassword, assignRoles, getUserRoles } from '@/api/user.js';
@@ -266,3 +258,14 @@ onMounted(() => {
 </script>
 
 <style scoped src="@/styles/module-layout.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.content-panel { min-width: 0; }
+.content-panel :deep(.el-table__row .cell) { padding-top: 8px; padding-bottom: 8px; line-height: 1.7; }
+:deep(.el-checkbox-group) { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+:deep(.el-checkbox) { min-height: 44px; height: auto; margin-right: 0; }
+:deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
+</style>

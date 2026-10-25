@@ -1,6 +1,8 @@
 <template>
   <main class="family-page" v-loading="loading">
-    <header class="hero"><div><span class="hero-eyebrow">日常照护</span><h1>家庭健康工作区</h1><p>集中查看今日任务、已完成照护和需要关注的事项。</p></div><el-button @click="reload">刷新数据</el-button></header>
+    <WorkspacePageHeader title="家庭健康工作区" description="集中查看今日任务、已完成照护和需要关注的事项。" eyebrow="日常照护">
+      <template #actions><el-button @click="reload">刷新数据</el-button></template>
+    </WorkspacePageHeader>
     <el-alert v-if="!patientId" title="请先在顶部选择家庭成员。" type="warning" :closable="false" show-icon />
     <template v-else>
       <el-alert v-if="['unavailable','denied'].includes(reloadState)" :title="reloadState==='denied'?'当前记录无访问权限。请检查授权后刷新。':'当前记录暂不可用。请刷新重试。'" type="warning" :closable="false" show-icon />
@@ -64,6 +66,7 @@
   </main>
 </template>
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import AppointmentSchedulePreview from '@/components/visit-follow-up/AppointmentSchedulePreview.vue';
 import {questionText} from '@/utils/visitQuestionCopy'
 import {ref,reactive,computed,watch,onMounted,onUnmounted,inject,nextTick} from 'vue'
@@ -298,6 +301,13 @@ function safePlanLink(event){return event.sourceType==='CARE_PLAN_EVENT'&&Number
 const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'测量',DIALYSIS:'透析',INTAKE:'服药',MEDICATION_LOG:'用药记录'}[s]||s)
 </script>
 <style scoped>
+.family-page { min-width: 0; }
+.family-page .status-card:first-child > span, .family-page .status-card:first-child small { color: var(--ink-700); opacity: 1; }
+.family-page .task-row > div:first-child { min-width: 0; }
+.family-page .task-row b { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.family-page .actions { flex-wrap: wrap; }
+.family-page .actions :deep(.el-button) { margin: 0; white-space: normal; height: auto; min-height: 44px; }
+
 .medication-typed-link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:.5rem;overflow-wrap:anywhere}.medication-typed-link:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:2px}
 
 .visit-summary table{width:100%;border-collapse:collapse}.visit-summary th,.visit-summary td{border:1px solid var(--line);padding:8px;text-align:left}.visit-summary{overflow-x:auto}.task-row small{color:var(--ink-500)}</style>
@@ -313,7 +323,6 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
   padding: 32px 34px 48px;
 }
 
-.hero,
 .toolbar {
   display: flex;
   align-items: center;
@@ -321,36 +330,10 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
   gap: 16px;
 }
 
-.hero {
-  margin-bottom: 22px;
-}
-
-.hero-eyebrow {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--care-700, #267266);
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: .08em;
-}
-
-.hero h1 {
-  margin: 0;
-  color: var(--ink-950, #172421);
-  font-size: 30px;
-  font-weight: 770;
-  letter-spacing: -.04em;
-}
-
-.hero p,
 .task-row p {
   margin: 7px 0 0;
   color: var(--ink-500, #70847f);
   line-height: 1.55;
-}
-
-.hero-refresh {
-  min-width: 102px;
 }
 
 .today-grid {
@@ -360,12 +343,7 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
 }
 
 .status-card,
-.workspace {
-  border: 1px solid var(--line, #dde8e5);
-  border-radius: 17px;
-  background: var(--paper);
-  box-shadow: 0 1px 2px rgb(16 45 42 / 3%), 0 8px 26px rgb(16 45 42 / 4%);
-}
+.workspace { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: none; }
 
 .status-card {
   min-height: 126px;
@@ -376,11 +354,7 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
   gap: 8px;
 }
 
-.status-card > span {
-  color: var(--ink-500, #70847f);
-  font-size: 12px;
-  font-weight: 700;
-}
+.status-card > span { color: var(--ink-500); font-size: 14px; font-weight: 500; }
 
 .status-card strong {
   color: var(--ink-950, #172421);
@@ -389,17 +363,9 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
   letter-spacing: -.035em;
 }
 
-.status-card small {
-  color: var(--ink-500, #70847f);
-  font-size: 12px;
-}
+.status-card small { color: var(--ink-500); font-size: 14px; line-height: 1.6; }
 
-.status-card:first-child {
-  color: var(--on-accent);
-  border-color: transparent;
-  background: linear-gradient(145deg, var(--care-800), var(--care-600));
-  box-shadow: 0 16px 32px rgb(28 90 82 / 16%);
-}
+.status-card:first-child { color: var(--ink-950); border-color: var(--care-200, var(--line)); background: var(--care-50); box-shadow: none; }
 
 .status-card:first-child > span,
 .status-card:first-child small,
@@ -537,18 +503,6 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
     padding: 19px 14px 28px;
   }
 
-  .hero {
-    align-items: flex-start;
-  }
-
-  .hero h1 {
-    font-size: 25px;
-  }
-
-  .hero-refresh {
-    min-width: auto;
-  }
-
   .today-grid,
   .form-grid {
     grid-template-columns: 1fr;
@@ -620,13 +574,6 @@ const eventType=s=>({SYMPTOM:'症状',VISIT:'就诊',NOTE:'备注',MEASUREMENT:'
 }
 
 @media (max-width: 480px) {
-  .hero {
-    flex-direction: column;
-  }
-
-  .hero-refresh {
-    width: 100%;
-  }
 
   .task-row {
     grid-template-columns: 1fr;

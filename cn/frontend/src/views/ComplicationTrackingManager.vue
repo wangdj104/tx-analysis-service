@@ -2,21 +2,16 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>并发症跟踪</h1>
-                <p class="subtitle">记录透析并发症事件，跟踪发生趋势和严重程度。</p>
-              </div>
-            </div>
+        <WorkspacePageHeader  :heading-level="2" title="并发症跟踪" description="记录透析并发症事件，跟踪发生趋势和严重程度。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
+          <template #actions>
             <div class="right">
               <el-button type="primary" @click="showAddDialog">
                 <el-icon><Plus /></el-icon>新增记录
               </el-button>
             </div>
-          </div>
-        </div>
+          </template>
+        </WorkspacePageHeader>
 
         <!-- statisticsoverview -->
         <div v-if="stats" class="content-panel stats-overview">
@@ -178,6 +173,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Plus, Refresh, Warning } from '@element-plus/icons-vue';
@@ -419,4 +415,16 @@ onMounted(() => { loadData(); });
     grid-template-columns: repeat(2, 1fr);
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.stats-overview :deep(.el-statistic) { padding: 10px 0; }
+.stats-overview :deep(.el-statistic__head) { font-size: 14px; }
+.stats-distribution { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.stats-tag-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolbar { align-items: center; justify-content: space-between; }
+@media (max-width: 640px) { .stats-overview :deep(.el-statistic__number) { font-size: 24px; } }
 </style>

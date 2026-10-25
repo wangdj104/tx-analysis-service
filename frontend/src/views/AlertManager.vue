@@ -2,16 +2,14 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div><h1>Health Alerts</h1><p class="subtitle">Automatic checks run every 10 minutes. Review evidence and document each clinical response.</p></div>
-            </div>
+        <WorkspacePageHeader  :heading-level="2" title="Health Alerts" description="Automatic checks run every 10 minutes. Review evidence and document each clinical response." eyebrow="Personal care · Records">
+          <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
+          <template #actions>
             <div class="right">
               <el-button plain @click="handleCheck">Run scan now</el-button>
             </div>
-          </div>
-        </div>
+          </template>
+        </WorkspacePageHeader>
         <FollowUpList :patient-id="currentPatientId" />
         <div class="content-panel">
           <el-tabs v-model="activeTab">
@@ -146,6 +144,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import FollowUpList from '@/components/alert-workflow/FollowUpList.vue';
 import { ref, reactive, inject, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -387,4 +386,14 @@ onUnmounted(() => {
     font-size: 13px;
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.status-radio-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.status-radio-group :deep(.el-radio-button__inner) { min-height: 44px; display: flex; align-items: center; border-radius: 8px; border: 1px solid var(--line); box-shadow: none; }
+.alert-source-facts { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
+@media (max-width: 640px) { .status-radio-group :deep(.el-radio-button) { flex: 1 1 auto; } .status-radio-group :deep(.el-radio-button__inner) { justify-content: center; white-space: normal; } }
 </style>

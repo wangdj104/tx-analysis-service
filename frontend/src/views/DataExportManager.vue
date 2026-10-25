@@ -2,16 +2,9 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>Data Export</h1>
-                <p class="subtitle">Export dialysis, blood pressure, nutrition, and other records as CSV files for analysis and archiving</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader  :heading-level="2" title="Data Export" description="Export dialysis, blood pressure, nutrition, and other records as CSV files for analysis and archiving" eyebrow="Personal care · Records">
+          <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong> · {{ currentPatientName }}</p>
+        </WorkspacePageHeader>
 
         <div class="content-panel">
           <el-button class="execution-report-choice" :aria-expanded="showCareExecution" @click="showCareExecution=!showCareExecution">Care execution report · Current actions CSV / Period events CSV</el-button>
@@ -69,6 +62,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import ExecutionReportPanel from '@/components/care-plan/ExecutionReportPanel.vue';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
@@ -229,4 +223,16 @@ async function handleExport() {
 :deep(.export-privacy){max-width:100%;height:auto;align-items:flex-start;white-space:normal;line-height:1.5}
 :deep(.export-privacy .el-checkbox__input){flex:0 0 auto;margin-top:4px}
 :deep(.export-privacy .el-checkbox__label){min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.execution-report-choice { display: flex; width: 100%; min-height: 52px; height: auto; justify-content: flex-start; margin-bottom: 24px; padding: 12px 16px; text-align: left; white-space: normal; line-height: 1.6; }
+.report-export-form { max-width: 940px; }
+.export-scope { border-left: 3px solid var(--care-600); padding: 18px 20px; }
+.report-export-actions { margin-top: 24px; margin-bottom: 0; }
+.report-export-actions :deep(.el-button) { min-height: 44px; }
+@media (max-width: 640px) { .export-scope { padding: 16px; } .report-export-actions :deep(.el-button) { width: 100%; white-space: normal; height: auto; } }
 </style>

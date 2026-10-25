@@ -1,7 +1,12 @@
 <template>
   <main class="automation-page">
     <el-alert v-if="!patientId" title="请先在顶部选择家庭成员。" type="warning" :closable="false" show-icon/>
-    <header><div><h2>自动健康分析</h2><p>定时任务会生成待审核草稿；在人工批准前，通知中不会包含临床建议。</p></div><el-button type="primary" :disabled="!patientId" @click="openCreate">新增自动任务</el-button></header>
+    <WorkspacePageHeader  :heading-level="2" title="自动健康分析" description="定时任务会生成待审核草稿；在人工批准前，通知中不会包含临床建议。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ patientId ? patientId : '请先选择患者' }}</strong></p>
+          <template #actions>
+            <el-button type="primary" :disabled="!patientId" @click="openCreate">新增自动任务</el-button>
+          </template>
+        </WorkspacePageHeader>
     <section v-loading="loading" class="task-list">
       <el-empty v-if="!rows.length" description="暂无自动分析任务"/>
       <article v-for="row in rows" :key="row.id" class="task-card">
@@ -28,6 +33,7 @@
   </main>
 </template>
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import{onMounted,reactive,ref,watch}from'vue'
 import{ElMessage,ElMessageBox}from'element-plus'
 import{useCurrentPatient}from'@/composables/useCurrentPatient'
@@ -66,5 +72,21 @@ function statusText(value){return({CLAIMED:'运行已认领',GENERATING:'正在�
 watch(patientId,()=>{loadVersion++;rows.value=[];resultContent.value='';resultVisible.value=false;visible.value=false;reset();load()});onMounted(load)
 </script>
 <style scoped>
-.automation-page>header,.task-card{display:flex;align-items:center;justify-content:space-between;gap:18px}.automation-page h2{margin:0 0 6px}.automation-page p{margin:0;color:var(--ink-500)}.task-list{margin-top:18px}.task-card{padding:18px 20px;margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}.task-main{display:grid;gap:7px;min-width:0}.task-main b{margin-right:10px}.task-main small{color:var(--ink-500)}.task-main .error{color:var(--danger)}.task-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 10px}.task-actions .el-button+.el-button{margin-left:0}.el-checkbox-group{display:flex;flex-wrap:wrap;gap:4px 14px}.el-form-item small{display:block;color:var(--ink-500);margin-top:6px}.analysis-result{white-space:pre-wrap;line-height:1.75;font:inherit;color:var(--ink-950)}@media(max-width:700px){.automation-page>header,.task-card{align-items:flex-start;flex-direction:column}.task-actions{width:100%;justify-content:flex-start}}
+.task-card{display:flex;align-items:center;justify-content:space-between;gap:18px}.automation-page h2{margin:0 0 6px}.automation-page p{margin:0;color:var(--ink-500)}.task-list{margin-top:18px}.task-card{padding:18px 20px;margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}.task-main{display:grid;gap:7px;min-width:0}.task-main b{margin-right:10px}.task-main small{color:var(--ink-500)}.task-main .error{color:var(--danger)}.task-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 10px}.task-actions .el-button+.el-button{margin-left:0}.el-checkbox-group{display:flex;flex-wrap:wrap;gap:4px 14px}.el-form-item small{display:block;color:var(--ink-500);margin-top:6px}.analysis-result{white-space:pre-wrap;line-height:1.75;font:inherit;color:var(--ink-950)}@media(max-width:700px){.task-card{align-items:flex-start;flex-direction:column}.task-actions{width:100%;justify-content:flex-start}}
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.automation-page { min-width: 0; }
+.task-list { display: grid; gap: 14px; }
+.task-card { margin: 0; padding: 22px; align-items: flex-start; }
+.task-main { flex: 1; }
+.task-main p, .task-main small { line-height: 1.7; overflow-wrap: anywhere; }
+.task-main b { font-size: 16px; line-height: 1.6; }
+.task-main small { font-size: 13px; }
+.task-actions { flex: 0 1 260px; gap: 8px; }
+.task-actions :deep(.el-button) { min-height: 44px; }
+@media (max-width: 700px) { .task-actions { flex-basis: auto; border-top: 1px solid var(--line); padding-top: 12px; } .task-card { padding: 18px; } }
 </style>

@@ -2,21 +2,14 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>患者管理</h1>
-                <p class="subtitle">维护患者基本信息，方便在各功能模块中快速选择。</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader  title="患者管理" description="维护患者基本信息，方便在各功能模块中快速选择。" eyebrow="健康照护 · 记录与管理">
+        <template #actions><el-button type="primary" @click="showAddDialog">
+              <el-icon><Plus /></el-icon>新增患者
+            </el-button></template>
+        </WorkspacePageHeader>
         <div class="content-panel">
           <div class="toolbar">
-            <el-button type="primary" @click="showAddDialog">
-              <el-icon><Plus /></el-icon>新增患者
-            </el-button>
+
             <el-button @click="showSensitive = !showSensitive">{{ showSensitive ? '隐藏敏感信息' : '显示敏感信息' }}</el-button>
           </div>
           <el-table :data="displayPatients" stripe class="app-data-table">
@@ -65,7 +58,7 @@
       <el-alert v-if="clinicalError" :title="clinicalError" type="error" :closable="false" show-icon />
       <el-form v-loading="clinicalLoading" :disabled="clinicalLoading || !clinicalReady || clinicalFormSaving" :model="clinicalForm" label-width="120px" ref="clinicalFormRef">
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="透析类型">
               <el-select v-model="clinicalForm.dialysisType" placeholder="选择透析类型" style="width: 100%">
                 <el-option label="血液透析（HD）" value="HD" />
@@ -74,14 +67,14 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="开始透析日期">
               <el-date-picker v-model="clinicalForm.dialysisStartDate" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="血管通路">
               <el-select v-model="clinicalForm.vascularAccess" placeholder="请选择" style="width: 100%">
                 <el-option label="动静脉内瘘（AVF）" value="AVF" />
@@ -90,7 +83,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="目标干体重（kg）">
               <el-input-number v-model="clinicalForm.targetDryWeight" :precision="2" :min="20" :max="200" :step="0.1" style="width: 100%" />
             </el-form-item>
@@ -103,7 +96,7 @@
           <el-input v-model="clinicalForm.allergyDrugs" type="textarea" :rows="2" placeholder="过敏药物清单" />
         </el-form-item>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="每日液体上限（mL）">
               <el-input-number v-model="clinicalForm.fluidLimitMl" :min="0" :max="5000" :step="100" style="width: 100%" />
             </el-form-item>
@@ -121,15 +114,15 @@
     </el-dialog>
 
     <!-- Add/EditPatient -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑患者' : '新增患者'" width="600px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑患者' : '新增患者'" width="min(600px, 94vw)" destroy-on-close>
       <el-form :disabled="profileSaving" :model="form" label-width="100px" :rules="rules" ref="formRef">
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="姓名" prop="name">
               <el-input v-model="form.name" placeholder="请输入姓名" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="性别">
               <el-select v-model="form.gender" placeholder="请选择" style="width: 100%">
                 <el-option label="男" value="MALE" />
@@ -139,12 +132,12 @@
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="出生日期">
               <el-date-picker v-model="form.birthDate" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="手机号码">
               <el-input v-model="form.phone" placeholder="请输入手机号码" />
             </el-form-item>
@@ -157,12 +150,12 @@
           <el-input v-model="form.address" placeholder="请输入地址" />
         </el-form-item>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="紧急联系人">
               <el-input v-model="form.emergencyContact" placeholder="紧急联系人姓名" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="紧急联系电话">
               <el-input v-model="form.emergencyPhone" placeholder="紧急联系人电话" />
             </el-form-item>
@@ -195,6 +188,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getPatientList, savePatient, updatePatient, deletePatient, getSpecialtyRoles, getPatientSpecialtyRoles } from '@/api/patient.js';
@@ -465,4 +459,14 @@ onMounted(() => {
 <style scoped>
 .nurse-assignment-entry{min-height:44px;min-width:44px}
 .nurse-assignment-entry:focus-visible{outline:3px solid var(--care-600);outline-offset:3px}
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.toolbar { justify-content: flex-end; margin-bottom: 20px; }
+.toolbar :deep(.el-button) { min-height: 44px; white-space: normal; height: auto; line-height: 1.6; }
+.clinical-patient-context { padding: 12px 16px; border-radius: 10px; background: var(--care-50); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .toolbar { justify-content: flex-start; } }
 </style>

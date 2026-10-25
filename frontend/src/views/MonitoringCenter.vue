@@ -1,16 +1,8 @@
 <template>
   <main class="monitoring-page">
-    <header class="monitoring-head">
-      <div class="monitoring-title">
-        <p class="monitoring-head__eyebrow"><span class="live-dot"></span>Health monitoring</p>
-        <h1>{{ snapshot.patient?.name ? `${snapshot.patient.name}'s health overview` : 'Health overview' }}</h1>
-        <p>Review items that need attention, then explore trends and detailed records.</p>
-      </div>
-      <picture class="monitoring-head-art">
-        <source media="(max-width: 900px)" :srcset="careMomentsSmall" />
-        <img :src="careMoments" alt="" width="180" height="120" decoding="async" />
-      </picture>
-      <div class="monitoring-controls" aria-label="Monitoring controls">
+    <WorkspacePageHeader description="Review items that need attention, then explore trends and detailed records." eyebrow="HEALTH MONITORING">
+      <template #title>{{ snapshot.patient?.name ? `${snapshot.patient.name}'s health overview` : 'Health overview' }}</template>
+      <template #actions><div class="monitoring-controls" aria-label="Monitoring controls">
         <label class="control-field">
           <span>Trend range</span>
           <el-select v-model="days" class="range-select" aria-label="Trend time range" @change="loadSnapshot()">
@@ -26,8 +18,8 @@
           </el-tooltip>
         </label>
         <el-button class="refresh-button" :loading="loading" @click="loadSnapshot()"><el-icon><Refresh /></el-icon>Refresh data</el-button>
-      </div>
-    </header>
+      </div></template>
+    </WorkspacePageHeader>
 
     <el-alert v-if="!patientId" title="Select a patient from the header to view monitoring data." type="warning" :closable="false" show-icon />
 
@@ -172,6 +164,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TrustedMeasurementTrend from '@/components/measurement-read-model/TrustedMeasurementTrend.vue'
@@ -192,8 +185,6 @@ import { medicationText } from '@/utils/medicationExecutionCopy'
 import { useCurrentPatient } from '@/composables/useCurrentPatient'
 import {readPermissionCache,captureAuthSession,isAuthSessionCurrent} from '@/utils/authSession'
 import { canAccessWorkspace, resolveWorkspaceEntry } from '@/utils/workspaceAccess'
-import careMoments from '@/assets/illustrations/care-moments.webp'
-import careMomentsSmall from '@/assets/illustrations/care-moments-small.webp'
 import healthJournalSmall from '@/assets/illustrations/health-journal-small.webp'
 import medicationCareSmall from '@/assets/illustrations/medication-care-small.webp'
 import dialysisCareSmall from '@/assets/illustrations/dialysis-care-small.webp'
@@ -553,6 +544,12 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 </script>
 
 <style scoped>
+.monitoring-page { min-width: 0; }
+.monitoring-page .monitoring-controls .range-select { width: 136px; }
+.monitoring-page .illustrated-shortcut strong { font-size: 15px; line-height: 1.5; }
+.monitoring-page .monitor-metric small, .monitoring-page .status-meta small { font-size: 13px; line-height: 1.6; }
+@media (max-width: 600px) { .monitoring-page .monitoring-controls { width: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; gap: 12px; } .monitoring-page .monitoring-controls .range-select { width: 100%; min-width: 120px; } .monitoring-page .control-field { flex: 1; min-width: 100px; } .monitoring-page .refresh-button { flex: 1; margin: 0; } }
+
 .alert-source-facts, .alert-source-note { color: var(--ink-700); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .alert-source-facts { margin-top: 8px; }
 .alert-source-facts p { margin: 3px 0; }
@@ -579,79 +576,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   color: var(--ink-950, #172421);
 }
 
-.monitoring-head {
-  margin-bottom: 22px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 28px;
-}
-
-.monitoring-title {
-  min-width: 0;
-}
-
-.monitoring-head-art {
-  width: 180px;
-  height: 120px;
-  flex: 0 0 auto;
-}
-
-.monitoring-head-art img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.monitoring-head__eyebrow {
-  margin: 0 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--care-700, #267266);
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: .08em;
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--care-600);
-  box-shadow: 0 0 0 5px rgb(66 164 145 / 13%);
-}
-
-.monitoring-head h1 {
-  margin: 0;
-  color: var(--ink-950, #172421);
-  font-size: clamp(26px, 2.4vw, 34px);
-  font-weight: 770;
-  line-height: 1.16;
-  letter-spacing: -.04em;
-}
-
-.monitoring-head p:last-child {
-  margin: 9px 0 0;
-  color: var(--ink-500, #70847f);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.monitoring-controls {
-  box-sizing: border-box;
-  padding: 10px;
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  flex: 0 0 auto;
-  border: 1px solid var(--line, #dde8e5);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--paper) 82%, transparent);
-  box-shadow: 0 5px 20px rgb(16 45 42 / 4%);
-}
+.monitoring-controls { box-sizing: border-box; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; max-width: 100%; }
 
 .control-field {
   display: flex;
@@ -659,13 +584,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   gap: 5px;
 }
 
-.control-field > span {
-  padding-left: 2px;
-  color: var(--ink-500, #70847f);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .04em;
-}
+.control-field > span { padding-left: 2px; color: var(--ink-500); font-size: 12px; font-weight: 500; }
 
 .control-field--switch {
   min-width: 72px;
@@ -682,7 +601,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 
 .status-hero {
   position: relative;
-  min-height: 168px;
+  min-height: 144px;
   padding: 28px 30px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(240px, auto);
@@ -690,11 +609,9 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   gap: 22px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 84% 10%, rgb(75 157 144 / 14%), transparent 30%),
-    linear-gradient(135deg, var(--care-50) 0%, var(--surface-subtle) 70%);
-  box-shadow: 0 16px 38px rgb(30 91 83 / 7%);
+  border-radius: 16px;
+  background: var(--surface-subtle);
+  box-shadow: none;
 }
 
 .status-hero::before {
@@ -707,8 +624,8 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 }
 
 .status-orb {
-  width: 72px;
-  height: 72px;
+  width: 56px;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -716,7 +633,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   border: 1px solid var(--care-100);
   border-radius: 22px;
   background: color-mix(in srgb, var(--paper) 70%, transparent);
-  box-shadow: 0 10px 25px rgb(28 90 82 / 8%);
+  box-shadow: none;
 }
 
 .status-copy {
@@ -789,10 +706,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   gap: 8px;
 }
 
-.status-hero--warning {
-  border-color: var(--warning-soft);
-  background: radial-gradient(circle at 84% 10%, rgb(222 174 72 / 13%), transparent 30%), linear-gradient(135deg, var(--warning-soft), var(--warning-soft) 70%);
-}
+.status-hero--warning { border-color: var(--warning); background: var(--warning-soft); }
 
 .status-hero--warning::before {
   background: var(--warning);
@@ -804,10 +718,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   background: var(--warning-soft);
 }
 
-.status-hero--critical {
-  border-color: var(--danger-soft);
-  background: radial-gradient(circle at 84% 10%, rgb(216 92 85 / 12%), transparent 30%), linear-gradient(135deg, var(--danger-soft), var(--danger-soft) 70%);
-}
+.status-hero--critical { border-color: var(--danger); background: var(--danger-soft); }
 
 .status-hero--critical::before {
   background: var(--danger);
@@ -833,7 +744,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 
 .illustrated-shortcut {
   min-width: 0;
-  min-height: 112px;
+  min-height: 92px;
   padding: 12px 14px;
   display: flex;
   align-items: center;
@@ -841,7 +752,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   color: var(--ink-950, #172421);
   text-decoration: none;
   border: 1px solid var(--line, #dde8e5);
-  border-radius: 17px;
+  border-radius: 12px;
   background: var(--paper);
   transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
@@ -852,16 +763,11 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   box-shadow: 0 10px 26px rgb(16 45 42 / 7%);
 }
 
-.illustrated-shortcut img {
-  width: 104px;
-  height: 70px;
-  flex: 0 0 auto;
-  object-fit: contain;
-}
+.illustrated-shortcut img { width: 64px; height: 54px; flex: 0 0 auto; object-fit: contain; }
 
 .illustrated-shortcut span { min-width: 0; }
 .illustrated-shortcut strong { display: block; font-size: 14px; }
-.illustrated-shortcut small { display: block; margin-top: 6px; color: var(--ink-500, #70847f); font-size: 11px; line-height: 1.45; }
+.illustrated-shortcut small { display: block; margin-top: 6px; color: var(--ink-500); font-size: 13px; line-height: 1.6; }
 
 .monitor-metrics,
 .signal-grid {
@@ -1397,7 +1303,6 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 }
 
 @media (max-width: 1220px) {
-  .monitoring-head-art { width: 130px; height: 88px; }
 
   .illustrated-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -1417,12 +1322,6 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 }
 
 @media (max-width: 900px) {
-  .monitoring-head-art { display: none; }
-
-  .monitoring-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
 
   .monitoring-controls {
     width: 100%;
@@ -1450,15 +1349,6 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 @media (max-width: 768px) {
   .monitoring-page {
     padding: 19px 14px 28px;
-  }
-
-  .monitoring-head {
-    gap: 17px;
-    margin-bottom: 18px;
-  }
-
-  .monitoring-head h1 {
-    font-size: 25px;
   }
 
   .monitoring-controls {
@@ -1629,7 +1519,7 @@ function handleVisibility() { return refreshSnapshotInBackground() }
   .monitoring-page .monitor-metric > div { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
   .monitoring-page .monitor-metric strong { font-size: 20px; line-height: 1.1; }
   .monitoring-page .monitor-metric span { line-height: 1.25; overflow-wrap: anywhere; }
-  .monitoring-page .monitor-metric small { margin-top: 0; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
+  .monitoring-page .monitor-metric small { margin-top: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
   .monitoring-page .monitor-metric__time { max-width: none; overflow: visible; white-space: normal; text-overflow: clip; font-size: 17px !important; overflow-wrap: anywhere; }
   .monitoring-section-nav a { flex: 1; padding-inline: 8px; }
 }

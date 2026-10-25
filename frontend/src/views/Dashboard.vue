@@ -1,16 +1,11 @@
 <template>
   <div class="dashboard">
     <!-- top bar: welcome + Refresh -->
-    <section class="dash-top">
-      <div class="dash-top__left">
-        <p class="dash-top__greet">{{ greetText }}</p>
-        <h1 class="dash-top__title">Health overview</h1>
-        <p class="dash-top__sub">Review this month’s health data and open your main care modules</p>
-      </div>
-      <el-button type="primary" round :loading="loading" @click="loadSummary">
+    <WorkspacePageHeader title="Health overview" description="Review this month’s health data and open your main care modules" :eyebrow="greetText">
+      <template #actions><el-button plain :loading="loading" @click="loadSummary">
         <el-icon><Refresh /></el-icon>Refresh data
-      </el-button>
-    </section>
+      </el-button></template>
+    </WorkspacePageHeader>
 
     <!-- indicatorcard -->
     <section class="health-hero" :class="`health-hero--${healthRiskTone}`" v-loading="loading">
@@ -182,6 +177,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import { ref, computed, onMounted, onUnmounted, inject, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { captureAuthSession, isAuthSessionCurrent, readPermissionCache, AUTH_STORAGE_KEYS } from '@/utils/authSession';
@@ -725,6 +721,14 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.dashboard { min-width: 0; }
+.dashboard .health-hero { border-radius: 16px; box-shadow: none; }
+.dashboard .health-hero__eyebrow, .dashboard .metric-card__lbl { font-size: 14px; }
+.dashboard .metric-card__hint, .dashboard .health-stat__label, .dashboard .quick-link small { font-size: 13px; line-height: 1.6; }
+.dashboard .dash-card__head { flex-wrap: wrap; gap: 12px; }
+.dashboard .dash-card__head h2 { line-height: 1.6; }
+.dashboard .dash-card__link { min-height: 44px; display: inline-flex; align-items: center; }
+
 .dashboard {
   max-width: var(--app-content-max, 1340px);
   margin: 0 auto;
@@ -733,37 +737,6 @@ onUnmounted(() => {
 }
 
 /* —— top bar —— */
-.dash-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 22px;
-  padding: 22px 26px;
-  border-radius: var(--app-radius-xl, 14px);
-  background: var(--app-brand-gradient-135, linear-gradient(135deg, var(--care-700) 0%, var(--care-700) 100%));
-  color: var(--on-accent);
-  box-shadow: 0 10px 32px rgb(79 106 246 / 22%);
-}
-
-.dash-top__greet {
-  font-size: 13px;
-  opacity: 0.88;
-  margin-bottom: 4px;
-}
-
-.dash-top__title {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  margin: 0 0 6px;
-}
-
-.dash-top__sub {
-  font-size: 13px;
-  opacity: 0.85;
-  margin: 0;
-}
 
 /* —— indicatorcard: by actualquantityaveragepointwholerow, avoidright sidekeepwhite —— */
 .health-hero {
@@ -913,7 +886,7 @@ onUnmounted(() => {
   background: var(--app-surface, #fff);
   border-radius: var(--app-radius-lg, 12px);
   border: 1px solid var(--app-border, #e8ecf4);
-  box-shadow: var(--app-shadow-panel);
+  box-shadow: none;
   transition: transform 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94), box-shadow 0.22s ease;
   cursor: default;
   animation: card-enter 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
@@ -937,10 +910,7 @@ onUnmounted(() => {
   }
 }
 
-.metric-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--app-shadow-lifted);
-}
+.metric-card:hover { border-color: var(--line-strong); }
 
 .metric-card__icon {
   width: 44px;
@@ -993,7 +963,7 @@ onUnmounted(() => {
 /* —— maingridgrid: leftchartrighttable —— */
 .dash-main {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   gap: 16px;
   align-items: start;
   margin-bottom: 16px;
@@ -1003,7 +973,7 @@ onUnmounted(() => {
   background: var(--app-surface, #fff);
   border-radius: var(--app-radius-lg, 12px);
   border: 1px solid var(--app-border, #e8ecf4);
-  box-shadow: var(--app-shadow-panel);
+  box-shadow: none;
   overflow: hidden;
   animation: card-enter 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
@@ -1202,12 +1172,6 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .dashboard {
     padding: 12px 12px 28px;
-  }
-
-  .dash-top {
-    flex-direction: column;
-    align-items: stretch;
-    text-align: center;
   }
 
   .health-hero {

@@ -2,22 +2,13 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>用户管理</h1>
-                <p class="subtitle">管理系统用户账号与角色分配。</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="content-panel">
-          <div class="toolbar">
-            <el-button v-if="isAdmin" type="primary" @click="showAddDialog">
+        <WorkspacePageHeader  title="用户管理" description="管理系统用户账号与角色分配。" eyebrow="平台设置">
+        <template #actions><el-button v-if="isAdmin" type="primary" @click="showAddDialog">
               <el-icon><Plus /></el-icon>新增用户
-            </el-button>
-          </div>
+            </el-button></template>
+        </WorkspacePageHeader>
+        <div class="content-panel">
+
           <el-table :data="users" stripe class="app-data-table">
             <el-table-column v-if="userColVisible('username')" prop="username" label="用户名" min-width="108" />
             <el-table-column v-if="userColVisible('realName')" prop="realName" label="姓名" min-width="100" />
@@ -52,7 +43,7 @@
     </el-main>
 
     <!-- Add/Edituser -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑用户' : '新增用户'" width="520px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑用户' : '新增用户'" width="min(520px, 94vw)" destroy-on-close>
       <el-form :model="form" label-width="90px" :rules="rules" ref="formRef">
         <el-form-item label="用户名" prop="username">
           <el-input v-model="form.username" :disabled="isEdit" placeholder="请输入用户名" />
@@ -83,7 +74,7 @@
     </el-dialog>
 
     <!-- assignRole -->
-    <el-dialog v-model="roleDialogVisible" title="分配角色" width="400px" destroy-on-close>
+    <el-dialog v-model="roleDialogVisible" title="分配角色" width="min(400px, 94vw)" destroy-on-close>
       <el-checkbox-group v-model="selectedRoleIds">
         <el-checkbox v-for="role in roles" :key="role.id" :value="role.id">{{ localizeRoleName(role) }}</el-checkbox>
       </el-checkbox-group>
@@ -94,7 +85,7 @@
     </el-dialog>
 
     <!-- ResetPassword -->
-    <el-dialog v-model="resetDialogVisible" title="重置密码" width="400px" destroy-on-close>
+    <el-dialog v-model="resetDialogVisible" title="重置密码" width="min(400px, 94vw)" destroy-on-close>
       <el-form :model="resetForm" label-width="100px">
         <el-form-item label="新密码" required>
           <el-input v-model="resetForm.newPassword" type="password" placeholder="至少 10 位，包含字母、数字和特殊字符" show-password />
@@ -109,6 +100,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { localizeRoleName } from '@/utils/serverText';
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
@@ -267,3 +259,14 @@ onMounted(() => {
 </script>
 
 <style scoped src="@/styles/module-layout.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.content-panel { min-width: 0; }
+.content-panel :deep(.el-table__row .cell) { padding-top: 8px; padding-bottom: 8px; line-height: 1.7; }
+:deep(.el-checkbox-group) { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+:deep(.el-checkbox) { min-height: 44px; height: auto; margin-right: 0; }
+:deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
+</style>

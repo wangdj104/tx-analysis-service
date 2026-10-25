@@ -1,4 +1,4 @@
-/* Keep patient context distinct from personal display controls at every width. */
+/* Shell integration: patient identity keeps its own row as space narrows. */
 .workspace-topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -6,76 +6,79 @@
   gap: 12px 20px;
 }
 .workspace-topbar__location { grid-area: location; min-width: 0; }
-.workspace-topbar__patient {
-  grid-area: patient;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
+.workspace-topbar__patient { grid-area: patient; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .workspace-topbar__actions { grid-area: actions; gap: 12px; }
 .workspace-breadcrumb { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.record-patient-context { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 100%; margin: 0; padding: 7px 11px; border-radius: 9px; background: var(--care-50); color: var(--ink-500); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--care-900); font-size: 14px; font-weight: 600; }
+.workspace-breadcrumb__eyebrow { color: var(--ink-500); font-size: 12px; font-weight: 500; letter-spacing: .04em; }
 .workspace-topbar__patient .patient-switcher { min-width: 0; }
 .workspace-topbar__patient .patient-switcher__field { width: 180px; min-width: 0; }
 .workspace-consultations { box-sizing: border-box; min-width: 44px; min-height: 44px; }
+.workspace-brand > span:last-child { min-width: 0; }
+.workspace-brand strong, .workspace-brand small { overflow-wrap: anywhere; }
+.workspace-utility-copy strong, .workspace-utility-copy small { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.workspace-utility-guide { min-width: 48px; }
+.workspace-nav__link { border: 1px solid transparent; }
+.workspace-nav__link.is-active { border-color: var(--care-200); }
+.workspace-search-intro { margin: 0 0 20px; color: var(--ink-500); font-size: 14px; line-height: 1.7; }
+.workspace-search-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding-top: 18px; margin: 0; color: var(--ink-800); font-size: 13px; font-weight: 600; }
+.workspace-search-status span { color: var(--ink-500); font-weight: 400; }
+.workspace-search-results { gap: 4px; margin-top: 10px; overscroll-behavior: contain; }
+.workspace-search-results a > span { min-width: 0; overflow-wrap: anywhere; }
+.workspace-search-results a > .el-icon { flex-shrink: 0; }
+.workspace-search-dialog .el-dialog__footer { justify-content: flex-start; }
+.workspace-search-hint { white-space: normal; line-height: 1.7; }
+.workspace-account-summary { align-items: flex-start; padding: 6px 0 10px; }
+.workspace-account-summary > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.workspace-account-summary > .workspace-account__avatar { width: 48px; height: 48px; border-radius: 16px; font-size: 18px; }
+.workspace-account-summary strong { font-size: 18px; line-height: 1.5; }
+.workspace-account-summary p { margin: 6px 0 0; line-height: 1.6; }
+.workspace-password-dialog .el-form-item small { display: block; margin-top: 8px; color: var(--ink-500); font-size: 13px; line-height: 1.6; }
+.workspace-account-dialog .el-dialog__footer .el-button, .workspace-password-dialog .el-dialog__footer .el-button { height: auto; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
 .appearance-popover { box-sizing: border-box; max-width: calc(100vw - 24px); }
-.appearance-popover .appearance-selector--popover {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  font-size: 14px;
-}
+.appearance-popover .appearance-selector--popover { display: flex; flex-direction: column; align-items: stretch; gap: 8px; font-size: 14px; }
 .appearance-popover .appearance-selector--popover > span { display: block; }
 .appearance-popover .appearance-selector--popover select { width: 100%; max-width: none; min-height: 44px; }
-.appearance-popover .appearance-storage-notice--popover {
-  position: static;
-  display: block;
-  width: auto;
-  max-width: 100%;
-  margin-top: 12px;
-  box-shadow: none;
-  overflow-wrap: anywhere;
-}
-.measurement-read-model .mr-panel-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
+.appearance-popover .appearance-storage-notice--popover { position: static; display: block; width: auto; max-width: 100%; margin-top: 12px; box-shadow: none; overflow-wrap: anywhere; }
+.measurement-read-model .mr-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .measurement-read-model .mr-panel-heading > div { min-width: 0; }
 .measurement-read-model .mr-panel-heading .mr-help { margin-bottom: 0; }
 .measurement-read-model .mr-panel-heading > button { flex: 0 0 auto; max-width: 40%; }
 
 @media (max-width: 1200px) {
-  .workspace-topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "location actions" "patient patient";
-  }
-  .workspace-topbar__patient { padding-top: 10px; border-top: 1px solid var(--line-soft); }
+  .workspace-topbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "location actions" "patient patient"; }
+  .workspace-topbar__patient { padding-top: 12px; border-top: 1px solid var(--line-soft); }
   .workspace-topbar__patient .patient-switcher { flex: 1; padding-left: 0; border-left: 0; }
   .workspace-topbar__patient .patient-switcher__field { width: min(100%, 320px); }
 }
-
 @media (max-width: 768px) {
-  .workspace-topbar { align-items: center; gap: 8px; padding: 8px 12px 12px; }
+  .workspace-topbar { align-items: center; gap: 8px; padding: 10px 14px 12px; }
   .workspace-topbar__location { gap: 8px; }
   .workspace-mobile-brand { display: block; }
-  .workspace-topbar__actions { gap: 8px; flex-wrap: nowrap; }
-  .workspace-topbar__patient { gap: 8px; padding-top: 8px; }
+  .workspace-topbar__actions { gap: 4px; flex-wrap: nowrap; }
+  .workspace-topbar__patient { gap: 8px; padding-top: 10px; }
   .workspace-topbar__patient .patient-switcher__field { width: 100%; }
   .workspace-topbar__patient .el-select__wrapper { min-height: 44px; }
-  .workspace-topbar__patient .workspace-icon-button,
-  .workspace-topbar__patient .workspace-consultations { align-self: flex-end; }
+  .workspace-topbar__patient .workspace-icon-button, .workspace-topbar__patient .workspace-consultations { align-self: flex-end; }
   .workspace-guest-actions { top: 12px; right: 12px; }
+  .workspace-account-dialog .el-dialog__footer .el-button, .workspace-password-dialog .el-dialog__footer .el-button { flex: 1 1 120px; }
 }
-
+@media (max-width: 800px) { .care-workspace.care-workspace--guest .login-page { padding-top: 88px; } }
 @media (max-width: 600px) {
-  .care-workspace.care-workspace--guest .login-page { padding-top: 80px; }
   .measurement-read-model .mr-panel-heading { flex-direction: column; gap: 12px; }
   .measurement-read-model .mr-panel-heading > button { width: 100%; max-width: 100%; }
 }
-
-@media print {
-  .appearance-popover, .appearance-toggle { display: none !important; }
+@media (max-width: 360px) {
+  .workspace-mobile-brand { max-width: 108px; font-size: 14px; }
+  .workspace-topbar { padding-inline: 10px; }
+  .workspace-topbar__patient { flex-wrap: wrap; }
+  .workspace-topbar__patient .patient-switcher { flex-basis: 100%; }
+  .workspace-topbar__patient .workspace-consultations { margin-left: auto; }
 }
+@media (forced-colors: active) {
+  .workspace-nav__link.is-active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .workspace-bottom-nav .is-active { text-decoration: underline; }
+  .el-input__wrapper, .el-select__wrapper, .el-button { border: 1px solid ButtonText; }
+}
+@media print { .appearance-popover, .appearance-toggle { display: none !important; } }

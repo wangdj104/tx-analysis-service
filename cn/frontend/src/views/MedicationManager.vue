@@ -2,14 +2,9 @@
   <el-container class="module-page medication-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar medication-heading">
-            <div class="left">
-              <div>
-                <h1>{{ pageTitle }}</h1>
-                <p class="subtitle">{{ pageSubtitle }}</p>
-              </div>
-            </div>
+        <WorkspacePageHeader  :title="pageTitle" :description="pageSubtitle" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
+          <template #actions>
             <img
               class="medication-heading-art"
               :src="medicationCareSmall"
@@ -20,8 +15,8 @@
               alt=""
               decoding="async"
             />
-          </div>
-        </div>
+          </template>
+        </WorkspacePageHeader>
 
         <ReconciliationPanel :key="`${reconciliationPatient}:${currentPatientId}:${reconciliationExecution}`" :patient-id="reconciliationPatient" :execution-id="reconciliationExecution" :navigation-key="String(route.query.tab || '')" />
         <div v-if="!medicationDeepLink" class="content-panel">
@@ -284,7 +279,7 @@
     </el-main>
 
     <!-- MedicationEditdialog -->
-    <el-dialog v-model="drugDialogVisible" :title="editingDrug.id ? '编辑药品' : '新增药品'" width="600px" destroy-on-close>
+    <el-dialog v-model="drugDialogVisible" :title="editingDrug.id ? '编辑药品' : '新增药品'" width="min(600px, 94vw)" destroy-on-close>
       <el-form :model="editingDrug" :disabled="drugSaving" label-width="100px">
         <el-form-item label="药品名称" required>
           <el-input v-model="editingDrug.drugName" placeholder="请输入药品名称" />
@@ -344,7 +339,7 @@
     </el-dialog>
 
     <!-- medicationrecordEditdialog -->
-    <el-dialog v-model="logDialogVisible" :title="editingLog.id ? '编辑用药记录' : '新增用药记录'" width="600px" destroy-on-close>
+    <el-dialog v-model="logDialogVisible" :title="editingLog.id ? '编辑用药记录' : '新增用药记录'" width="min(600px, 94vw)" destroy-on-close>
       <el-form :model="editingLog" :disabled="logSaving" label-width="100px">
         <el-form-item label="患者" required>
           <el-select v-model="editingLog.patientId" placeholder="选择患者" filterable>
@@ -401,6 +396,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { localDateTimeKey } from '@/utils/familyHealth';
 import medicationCareSmall from '@/assets/illustrations/medication-care-small.webp';
 import medicationCare from '@/assets/illustrations/medication-care.webp';
@@ -1136,16 +1132,7 @@ onUnmounted(() => {
 <style scoped src="@/styles/module-layout.css">.medication-typed-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:4px 8px;box-sizing:border-box}
 </style>
 <style scoped>
-.medication-manager .top-bar.medication-heading {
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 24px;
-  min-height: 128px;
-  padding: 14px 22px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: linear-gradient(110deg, var(--warning-soft) 0%, var(--care-50) 100%);
-}
+
 
 .medication-heading .left {
   flex: 1;
@@ -1165,11 +1152,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
-  .medication-manager .top-bar.medication-heading {
-    gap: 12px;
-    min-height: 108px;
-    padding: 12px;
-  }
+
 
   .medication-heading-art {
     flex-basis: 96px;
@@ -1293,3 +1276,20 @@ onUnmounted(() => {
 </style>
 
 <style scoped src="@/styles/control-row-toolbar.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.medication-heading-art { width: 108px; flex-basis: 108px; border-radius: 14px; }
+.upload-panel { max-width: 1080px; margin-inline: auto; }
+.upload-text { font-size: 14px; line-height: 1.8; }
+.recognize-result { margin-top: 28px; }
+.toolbar { align-items: center; gap: 10px; }
+.toolbar :deep(.el-button) { min-height: 44px; margin: 0; }
+@media (max-width: 640px) { .medication-heading-art { width: 88px; flex-basis: 88px; } .upload-form :deep(.el-form-item__label) { white-space: normal; line-height: 1.5; } }
+</style>
+
+<style scoped>
+@media (max-width: 600px) { .medication-manager :deep(.workspace-page-heading__actions) { display: none; } }
+</style>

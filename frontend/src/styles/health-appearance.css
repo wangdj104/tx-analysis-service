@@ -1,19 +1,19 @@
 /* Appearance is personal; clinical red/amber/green meanings never follow the accent. */
 :root {
   color-scheme: light;
-  --page: var(--platform-page-bg, #f5f7fb);
+  --page: var(--platform-page-bg, #f7f8f2);
   --paper: #ffffff;
-  --surface-subtle: #f4f7f6;
-  --surface-hover: #eaf1ed;
-  --ink-950: #20342c;
-  --ink-800: #34483e;
-  --ink-700: #465b50;
-  --ink-500: #53675c;
-  --ink-400: #506357;
-  --line: #dce5e0;
-  --line-soft: #e6ede8;
-  --line-strong: #c5d2ca;
-  --control-border: #75867b;
+  --surface-subtle: #f5f7ef;
+  --surface-hover: #edf2e5;
+  --ink-950: #2d412b;
+  --ink-800: #40533a;
+  --ink-700: #51624a;
+  --ink-500: #5f7055;
+  --ink-400: #607355;
+  --line: #dfe6d8;
+  --line-soft: #edf0e6;
+  --line-strong: #cbd6c1;
+  --control-border: #809172;
   --chart-systolic: #236b63; --chart-diastolic: #589b91; --chart-glucose: #be8b2a;
   --on-accent: #ffffff;
   --on-status: #ffffff;
@@ -36,7 +36,7 @@
   --app-card-tint-top: var(--paper);
   --app-toolbar-tint: var(--surface-subtle);
   --app-module-tint: var(--paper);
-  --app-shadow-panel: 0 2px 5px rgb(22 53 45 / 3%), 0 12px 28px rgb(22 53 45 / 3%);
+  --app-shadow-panel: 0 4px 20px rgb(43 64 37 / 3%);
   --app-shadow-lifted: 0 10px 30px rgb(22 53 45 / 9%);
   --el-bg-color: var(--paper);
   --el-bg-color-page: var(--page);
@@ -72,7 +72,7 @@
   --el-color-danger-light-8: color-mix(in srgb, var(--danger) 24%, var(--paper));
   --el-color-info-light-8: color-mix(in srgb, var(--info) 24%, var(--paper));
 }
-:root[data-health-theme="white"] { --page: #f5f7fb; --surface-subtle: #f5f7fa; --surface-hover: #edf1f6; }
+:root[data-health-theme="white"] { --page: #f7f8f2; --surface-subtle: #f7f8f2; --surface-hover: #edf2e5; }
 :root[data-health-theme="blue"] {
   --page: #eaf1f8; --paper: #ffffff; --surface-subtle: #f1f6fb; --surface-hover: #e3eef8;
   --care-950: #16354d; --care-900: #17456b; --care-800: #1b4e7d; --care-700: #225b91;
@@ -118,16 +118,17 @@ body, #app, .care-workspace { background: var(--page); color: var(--ink-950); }
 .workspace-sidebar, .workspace-tabs, .workspace-language, .el-card, .el-dialog,
 .el-drawer, .el-message-box, .el-popover, .el-dropdown-menu { background: var(--paper); color: var(--ink-950); }
 .workspace-topbar, .workspace-bottom-nav { background: color-mix(in srgb, var(--paper) 95%, transparent); }
-.workspace-sidebar__footer { background: linear-gradient(180deg, transparent, var(--paper) 18%); }
+.workspace-sidebar__footer { background: var(--paper); }
 .workspace-brand__mark, .patient-switcher__avatar { color: var(--care-700); background: var(--care-50); }
 .workspace-search, .workspace-utility-panel { background: var(--surface-subtle); border-color: var(--line-strong); }
 .workspace-utility-guide { border-left-color: var(--line); }
 .workspace-utility-identity:hover, .workspace-utility-guide:hover { background: var(--paper); }
 .workspace-nav__link:not(.is-active):hover { background: var(--surface-hover); }
-.workspace-nav__link.is-active, .workspace-account__avatar, .skip-content { color: var(--on-accent); }
+.workspace-nav__link.is-active { color: var(--care-900); background: var(--care-100); }
+.workspace-account__avatar, .skip-content { color: var(--on-accent); }
 .platform-ownership { color: var(--ink-500); }
 .care-workspace .content-panel { background: var(--paper) !important; }
-.care-workspace .toolbar { background: var(--surface-subtle) !important; }
+.care-workspace .toolbar { background: var(--paper) !important; }
 /* 深色模式下，列表标题栏使用主题底色，保证文字清晰。 */
 @media screen {
   :root[data-health-theme="dark"] .module-page .list-panel-head {
@@ -175,7 +176,7 @@ input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible {
 
 /* The native selector stays usable at narrow widths and with large text. */
 .appearance-selector { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-700); font-size: 12px; font-weight: 600; }
-.appearance-selector select { box-sizing: border-box; min-height: 40px; max-width: 152px; padding: 8px 28px 8px 10px; border: 1px solid var(--control-border); border-radius: 9px; color: var(--ink-950); background: var(--paper); font: inherit; cursor: pointer; }
+.appearance-selector select { box-sizing: border-box; min-height: 44px; max-width: 152px; padding: 8px 28px 8px 10px; border: 1px solid var(--control-border); border-radius: 9px; color: var(--ink-950); background: var(--paper); font: inherit; cursor: pointer; }
 .appearance-selector select:hover { border-color: var(--care-700); background-color: var(--surface-subtle); }
 .workspace-topbar { flex-wrap: wrap; row-gap: 10px; }
 .workspace-topbar__actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -247,6 +248,7 @@ body.care-senior .clinical-workbench .issue-row > :is(.row-actions, .button-clus
 
 /* Brand administrators may choose any page color. Opaque title surfaces keep
    the platform choice readable without changing their saved background. */
+:root[data-health-theme="platform"] .workspace-page-heading,
 :root[data-health-theme="platform"] .care-center .care-header,
 :root[data-health-theme="platform"] .monitoring-page .monitoring-head,
 :root[data-health-theme="platform"] .clinical-workbench .workbench-hero,
@@ -265,9 +267,10 @@ body.care-senior .clinical-workbench .issue-row > :is(.row-actions, .button-clus
 .monitoring-page .status-hero--normal .status-orb, .monitoring-page .status-hero--normal .status-label { color: var(--success); }
 .monitoring-page .status-hero--warning .status-label { color: var(--warning); }
 .monitoring-page .status-hero--critical .status-label { color: var(--danger); }
-.dashboard .health-hero { border-color: var(--line) !important; background: linear-gradient(135deg, var(--care-50), var(--paper) 68%) !important; }
+.dashboard .health-hero { border-color: var(--line) !important; background: var(--care-50) !important; }
 .family-page .status-card:first-child, .family-page .status-card:first-child small, .family-page .status-card:first-child span { color: var(--on-accent) !important; }
 @media (max-width: 768px) {
+  :root[data-health-theme="platform"] .workspace-page-heading,
   :root[data-health-theme="platform"] .care-center .care-header,
   :root[data-health-theme="platform"] .monitoring-page .monitoring-head,
   :root[data-health-theme="platform"] .clinical-workbench .workbench-hero,

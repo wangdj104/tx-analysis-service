@@ -2,16 +2,9 @@
   <el-container class="module-page nutrition-diary-page">
     <el-main class="main-content">
       <div class="page-inner">
-        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="NUTRITION" />
-        <div class="page-header nutrition-hero">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>营养日记</h1>
-                <p class="subtitle">记录每日饮食和身体感受，跟踪营养健康变化。</p>
-              </div>
-            </div>
-            <div class="nutrition-summary" aria-label="记录概览">
+        <WorkspacePageHeader  :heading-level="2" title="营养日记" description="记录每日饮食和身体感受，跟踪营养健康变化。" eyebrow="健康照护 · 记录与管理">
+          <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong> · {{ currentPatientName }}</p>
+          <div class="nutrition-summary" aria-label="记录概览">
               <div class="summary-item">
                 <span class="summary-label">记录数量</span>
                 <strong>{{ records.length }}</strong>
@@ -25,8 +18,8 @@
                 <strong>{{ latestAppetiteText }}</strong>
               </div>
             </div>
-          </div>
-        </div>
+        </WorkspacePageHeader>
+        <SpecialtyCarePlans :patient-id="currentPatientId" plan-type="NUTRITION" />
 
         <!-- entrypanel -->
         <div class="content-panel entry-panel">
@@ -180,6 +173,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import SpecialtyCarePlans from '@/components/care-plan/SpecialtyCarePlans.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
@@ -440,11 +434,7 @@ onUnmounted(() => {
   max-width: 1400px;
 }
 
-.nutrition-hero {
-  background:
-    linear-gradient(135deg, rgba(5, 150, 105, 0.08), rgba(37, 99, 235, 0.06)),
-    var(--paper);
-}
+
 
 .nutrition-summary {
   display: grid;
@@ -665,4 +655,17 @@ onUnmounted(() => {
     font-size: 16px;
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.nutrition-summary { width: 100%; max-width: 760px; margin-top: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.nutrition-summary .summary-item { border: 0; border-radius: 0; border-left: 1px solid var(--line); background: transparent; padding: 4px 18px; }
+.nutrition-summary .summary-item:first-child { border-left: 0; padding-left: 0; }
+.nutrition-summary .summary-label { font-size: 13px; }
+.panel-head, .records-toolbar { flex-wrap: wrap; background: var(--paper); }
+.panel-head .list-panel-title { font-size: 17px; }
+@media (max-width: 640px) { .nutrition-summary { grid-template-columns: 1fr; gap: 12px; } .nutrition-summary .summary-item { border-left: 0; padding: 0; } }
 </style>

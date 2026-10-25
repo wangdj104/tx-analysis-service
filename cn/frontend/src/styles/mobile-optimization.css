@@ -108,7 +108,7 @@
 /* ========== mobiletablegridoptimize ========== */
 @media (max-width: 768px) {
   .el-table {
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .el-table .el-table__cell {
@@ -178,7 +178,7 @@
 /* ========== mobileloadoptimize ========== */
 @media (max-width: 768px) {
   .el-loading-mask {
-    background-color: rgba(255, 255, 255, 0.9);
+    background-color: var(--el-mask-color);
   }
 }
 
@@ -304,28 +304,5 @@
 
   .app-main {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
-  }
-}
-
-/* ========== darkmodeoptimize ========== */
-@media (prefers-color-scheme: dark) {
-  @media (max-width: 768px) {
-    .el-message {
-      background-color: var(--ink-950);
-      color: var(--surface-subtle);
-    }
-
-    .el-message-box {
-      background-color: var(--ink-950);
-      border-color: var(--ink-800);
-    }
-
-    .el-message-box__title {
-      color: var(--surface-subtle);
-    }
-
-    .el-message-box__message {
-      color: var(--line-strong);
-    }
   }
 }

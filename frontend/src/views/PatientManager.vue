@@ -2,21 +2,14 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>Patient Management</h1>
-                <p class="subtitle">Manage patient information for use across care modules</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader  title="Patient Management" description="Manage patient information for use across care modules" eyebrow="Personal care · Records">
+        <template #actions><el-button type="primary" @click="showAddDialog">
+              <el-icon><Plus /></el-icon>Add patient
+            </el-button></template>
+        </WorkspacePageHeader>
         <div class="content-panel">
           <div class="toolbar">
-            <el-button type="primary" @click="showAddDialog">
-              <el-icon><Plus /></el-icon>Add patient
-            </el-button>
+
             <el-button @click="showSensitive = !showSensitive">{{ showSensitive ? 'hidesensitiveinformation' : 'displaysensitiveinformation' }}</el-button>
           </div>
           <el-table :data="displayPatients" stripe class="app-data-table">
@@ -65,7 +58,7 @@
       <el-alert v-if="clinicalError" :title="clinicalError" type="error" :closable="false" show-icon />
       <el-form v-loading="clinicalLoading" :disabled="clinicalLoading || !clinicalReady || clinicalFormSaving" :model="clinicalForm" label-width="120px" ref="clinicalFormRef">
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Dialysis type">
               <el-select v-model="clinicalForm.dialysisType" placeholder="Select a dialysis type" style="width: 100%">
                 <el-option label="Hemodialysis (HD)" value="HD" />
@@ -74,14 +67,14 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Dialysis start date">
               <el-date-picker v-model="clinicalForm.dialysisStartDate" type="date" placeholder="Select a date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="vascular access">
               <el-select v-model="clinicalForm.vascularAccess" placeholder="Select" style="width: 100%">
                 <el-option label="Arteriovenous fistula (AVF)" value="AVF" />
@@ -90,7 +83,7 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Target dry weight (kg)">
               <el-input-number v-model="clinicalForm.targetDryWeight" :precision="2" :min="20" :max="200" :step="0.1" style="width: 100%" />
             </el-form-item>
@@ -103,7 +96,7 @@
           <el-input v-model="clinicalForm.allergyDrugs" type="textarea" :rows="2" placeholder="List medication allergies" />
         </el-form-item>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Daily fluid limit (ml)">
               <el-input-number v-model="clinicalForm.fluidLimitMl" :min="0" :max="5000" :step="100" style="width: 100%" />
             </el-form-item>
@@ -121,15 +114,15 @@
     </el-dialog>
 
     <!-- Add/EditPatient -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit patient' : 'Add patient'" width="600px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? 'Edit patient' : 'Add patient'" width="min(600px, 94vw)" destroy-on-close>
       <el-form :disabled="profileSaving" :model="form" label-width="100px" :rules="rules" ref="formRef">
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Name" prop="name">
               <el-input v-model="form.name" placeholder="Enter Name" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Sex">
               <el-select v-model="form.gender" placeholder="Select" style="width: 100%">
                 <el-option label="Male" value="MALE" />
@@ -139,12 +132,12 @@
           </el-col>
         </el-row>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Date of Birth">
               <el-date-picker v-model="form.birthDate" type="date" placeholder="Select a date" value-format="YYYY-MM-DD" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Phone Number">
               <el-input v-model="form.phone" placeholder="Enter Phone Number" />
             </el-form-item>
@@ -157,12 +150,12 @@
           <el-input v-model="form.address" placeholder="Enter address" />
         </el-form-item>
         <el-row :gutter="16">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Emergency contact">
               <el-input v-model="form.emergencyContact" placeholder="Emergency contact name" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="Emergency phone">
               <el-input v-model="form.emergencyPhone" placeholder="Emergency contact phone" />
             </el-form-item>
@@ -195,6 +188,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getPatientList, savePatient, updatePatient, deletePatient, getSpecialtyRoles, getPatientSpecialtyRoles } from '@/api/patient.js';
@@ -465,4 +459,14 @@ onMounted(() => {
 <style scoped>
 .nurse-assignment-entry{min-height:44px;min-width:44px}
 .nurse-assignment-entry:focus-visible{outline:3px solid var(--care-600);outline-offset:3px}
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.toolbar { justify-content: flex-end; margin-bottom: 20px; }
+.toolbar :deep(.el-button) { min-height: 44px; white-space: normal; height: auto; line-height: 1.6; }
+.clinical-patient-context { padding: 12px 16px; border-radius: 10px; background: var(--care-50); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .toolbar { justify-content: flex-start; } }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="care-workspace" :class="{ 'care-workspace--guest': route.meta.hideNav }">
+  <div class="care-workspace" :class="{ 'care-workspace--guest': route.meta.hideNav }" :style="{ '--workspace-topbar-height': workspaceTopbarHeight + 'px' }">
     <div v-if="route.meta.hideNav" class="workspace-guest-actions"><AppearanceSelector :compact="isMobile" /><a class="workspace-language" :href="languageHref" hreflang="en">English</a></div>
     <template v-if="!route.meta.hideNav">
       <a class="skip-content" href="#workspace-content">跳到主要内容</a>
@@ -21,10 +21,10 @@
         </div>
       </aside>
 
-      <header class="workspace-topbar">
+      <header ref="workspaceTopbar" class="workspace-topbar">
         <div class="workspace-topbar__location">
           <button v-if="isMobile" type="button" class="workspace-icon-button" aria-label="打开导航菜单" @click="mobileNavVisible = true"><el-icon :size="21"><Menu /></el-icon></button>
-          <span class="workspace-breadcrumb"><strong>{{ activeModule?.label || '健康管理' }}</strong></span>
+          <span class="workspace-breadcrumb"><small class="workspace-breadcrumb__eyebrow">健康照护空间</small><strong>{{ activeModule?.label || '健康管理' }}</strong></span>
           <strong v-if="isMobile" class="workspace-mobile-brand">{{ platformBranding.platformName }}</strong>
         </div>
         <div class="workspace-topbar__patient">
@@ -72,20 +72,21 @@
 
     <OnboardingGuide v-if="!route.meta.hideNav" ref="guideRef" :account-id="userInfo.id || ''" :role-codes="userInfo.roles?.map(role => role.roleCode) || []" />
 
-    <el-dialog v-model="searchVisible" title="查找功能" width="520px" class="workspace-search-dialog" @opened="searchInput?.focus()">
+    <el-dialog v-model="searchVisible" title="查找功能" width="min(620px, 94vw)" class="workspace-search-dialog" @opened="searchInput?.focus()">
+      <p class="workspace-search-intro">从日常记录到健康报告，快速找到你需要的功能。</p>
       <el-input ref="searchInput" v-model="searchQuery" placeholder="搜索血压、用药、报告等功能" :prefix-icon="Search" clearable size="large" aria-label="搜索功能" @keydown.enter="openFirstResult" @keydown.down="moveSearchResult(1, $event)" @keydown.up="moveSearchResult(-1, $event)" aria-controls="feature-search-results" :aria-activedescendant="searchResults.length ? `feature-result-${activeSearchIndex}` : undefined" />
-      <p class="sr-only" role="status" aria-live="polite">{{ searchResults.length }} 个结果</p>
+      <p class="workspace-search-status" role="status" aria-live="polite">{{ searchQuery.trim() ? '搜索结果' : '可用功能' }}<span>{{ searchResults.length }} 项</span></p>
       <div id="feature-search-results" class="workspace-search-results">
         <router-link v-for="(item, index) in searchResults" :key="item.path" :id="`feature-result-${index}`" :class="{ 'is-search-active': index === activeSearchIndex }" @focus="activeSearchIndex=index" :to="item.entryPath || item.path" @click="searchVisible = false"><el-icon :size="19"><component :is="item.icon" /></el-icon><span><strong>{{ item.label }}</strong><small>{{ item.group }}</small></span><el-icon><ArrowRight /></el-icon></router-link>
         <el-empty v-if="!searchResults.length" description="没有匹配功能，请尝试其他关键词。" :image-size="64" />
       </div>
       <template #footer><span class="workspace-search-hint">↑↓ 选择 · Enter 打开所选结果 · Esc 关闭</span></template>
     </el-dialog>
-    <el-dialog v-model="accountVisible" title="当前账号" width="min(380px, 94vw)">
+    <el-dialog v-model="accountVisible" title="当前账号" width="min(440px, 94vw)" class="workspace-account-dialog">
       <div class="workspace-account-summary"><span class="workspace-account__avatar">{{ accountName.slice(0, 1) }}</span><div><strong>{{ accountName }}</strong><p>{{ userRoles }}</p></div></div>
       <template #footer><el-button @click="accountVisible = false">关闭</el-button><el-button @click="openPasswordDialog">修改密码</el-button><el-button type="danger" plain @click="accountVisible = false; handleLogout()">退出登录</el-button></template>
     </el-dialog>
-    <el-dialog v-model="passwordVisible" title="修改密码" width="min(420px, 94vw)" destroy-on-close>
+    <el-dialog v-model="passwordVisible" title="修改密码" width="min(460px, 94vw)" class="workspace-password-dialog" destroy-on-close>
       <el-form label-position="top" @submit.prevent="submitPasswordChange">
         <el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password autocomplete="current-password" /></el-form-item>
         <el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password autocomplete="new-password" /><small>至少 10 个字符，并包含字母、数字和特殊字符。</small></el-form-item>
@@ -103,6 +104,8 @@ import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch, provi
 import { useRoute, useRouter } from 'vue-router';
 import { Search, ArrowRight, Menu, Close, Guide, ChatDotRound } from '@element-plus/icons-vue';
 import WorkspaceNav from '@/components/WorkspaceNav.vue';
+import { groupWorkspaceNavigation } from '@/utils/workspaceGroups';
+import { observeWorkspaceHeader } from '@/utils/workspaceHeader';
 import AppearanceSelector from '@/components/AppearanceSelector.vue';
 import PatientSwitcher from '@/components/PatientSwitcher.vue';
 import OnboardingGuide from '@/components/OnboardingGuide.vue';
@@ -126,6 +129,13 @@ const route = useRoute();
 const router = useRouter();
 const languageHref = computed(() => route.fullPath || '/');
 const { isMobile } = useMobile();
+const workspaceTopbar = ref(null), workspaceTopbarHeight = ref(0);
+let stopObservingHeader = () => {};
+watch(workspaceTopbar, element => {
+  stopObservingHeader();
+  stopObservingHeader = observeWorkspaceHeader(element, height => { workspaceTopbarHeight.value = height; });
+}, { flush: 'post' });
+onUnmounted(() => stopObservingHeader());
 
 const alertWorkflowNavigationEnabled=ref(false);
 const carePlanNavigationEnabled=ref(false);let carePlanNavController=null;
@@ -301,17 +311,7 @@ const guideRef = ref(null);
 const accountName = computed(() => userInfo.value.realName || userInfo.value.username || '我的账号');
 const todayLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
 const navigationGroups = computed(() => {
-  const daily = [], records = [], management = [];
-  for (const item of navItems.value) {
-    if (item.path === '/dashboard') continue;
-    if (item.label === '系统管理' || item.label === 'System Administration') { management.push(item); continue; }
-    const childPaths = (item.children || []).map(child => child.path || '').join(' ');
-    if (['/dialysis', '/medical-record', '/medication', '/dry-weight', '/health-analysis'].includes(item.path)
-      || childPaths.includes('/health-analysis')
-      || /analysis|report|分析|报告/i.test(item.label)) records.push(item);
-    else daily.push(item);
-  }
-  if (systemMenu.value?.children?.length && !management.length) management.push(systemMenu.value);
+  const { daily, records, management } = groupWorkspaceNavigation(navItems.value, systemMenu.value);
   return [{ label: '日常健康', items: daily }, { label: '记录与分析', items: records }, { label: '系统管理', items: management }].filter(group => group.items.length);
 });
 const allNavigation = computed(() => navigationGroups.value.flatMap(group => group.items));

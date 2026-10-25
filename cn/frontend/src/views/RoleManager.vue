@@ -2,22 +2,13 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>角色管理</h1>
-                <p class="subtitle">管理系统角色及菜单权限配置。</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="content-panel">
-          <div class="toolbar">
-            <el-button v-if="isAdmin" type="primary" @click="showAddDialog">
+        <WorkspacePageHeader  title="角色管理" description="管理系统角色及菜单权限配置。" eyebrow="平台设置">
+        <template #actions><el-button v-if="isAdmin" type="primary" @click="showAddDialog">
               <el-icon><Plus /></el-icon>新增角色
-            </el-button>
-          </div>
+            </el-button></template>
+        </WorkspacePageHeader>
+        <div class="content-panel">
+
           <el-table :data="roles" stripe class="app-data-table">
             <el-table-column v-if="roleColVisible('roleCode')" prop="roleCode" label="编码" min-width="108" />
             <el-table-column v-if="roleColVisible('roleName')" prop="roleName" label="名称" min-width="108"><template #default="{ row }">{{ localizeRoleName(row) }}</template></el-table-column>
@@ -51,7 +42,7 @@
     </el-main>
 
     <!-- Add/EditRole -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑角色' : '新增角色'" width="520px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑角色' : '新增角色'" width="min(520px, 94vw)" destroy-on-close>
       <el-form :model="form" label-width="90px" :rules="rules" ref="formRef">
         <el-form-item label="角色编码" prop="roleCode">
           <el-input v-model="form.roleCode" :disabled="isEdit || form.roleCode === 'admin'" placeholder="例如：editor" />
@@ -76,7 +67,7 @@
     </el-dialog>
 
     <!-- configurationMenuPermission -->
-    <el-dialog v-model="menuDialogVisible" title="配置菜单权限" width="520px" destroy-on-close>
+    <el-dialog v-model="menuDialogVisible" title="配置菜单权限" width="min(520px, 94vw)" destroy-on-close>
       <el-alert v-if="currentRole?.roleCode === 'admin'" title="管理员角色的菜单权限不能在此页面编辑，如需调整请由管理员更新数据库。" type="warning" :closable="false" style="margin-bottom: 16px" />
       <el-tree
         ref="menuTreeRef"
@@ -97,6 +88,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getRoleList, saveRole, deleteRole, getRoleMenus, assignMenus } from '@/api/role.js';
@@ -265,3 +257,13 @@ onMounted(() => {
 </script>
 
 <style scoped src="@/styles/module-layout.css"></style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.content-panel { min-width: 0; }
+.content-panel :deep(.el-table__row .cell) { padding-top: 8px; padding-bottom: 8px; line-height: 1.7; }
+:deep(.el-tree-node__content) { height: auto; min-height: 40px; padding-block: 4px; }
+:deep(.el-tree-node__label) { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+</style>

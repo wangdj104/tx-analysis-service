@@ -2,16 +2,9 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <div class="page-header">
-          <div class="top-bar">
-            <div class="left">
-              <div>
-                <h1>Blood Pressure Pattern Analysis</h1>
-                <p class="subtitle">Review blood pressure variability, orthostatic hypotension, and the relationship between weight gain and blood pressure</p>
-              </div>
-            </div>
-          </div>
-        </div>
+        <WorkspacePageHeader  :heading-level="2" title="Blood Pressure Pattern Analysis" description="Review blood pressure variability, orthostatic hypotension, and the relationship between weight gain and blood pressure" eyebrow="Personal care · Records">
+          <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
+        </WorkspacePageHeader>
 
         <div class="content-panel">
           <div class="toolbar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
@@ -150,6 +143,7 @@
 </template>
 
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { DataAnalysis, TrendCharts, Refresh } from '@element-plus/icons-vue';
@@ -319,4 +313,16 @@ onUnmounted(() => {
     width: 100%;
   }
 }
+</style>
+
+<style scoped>
+/* Record workspace: action hierarchy and content that adapts to narrow screens. */
+.record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.record-patient-context strong { color: var(--ink-800); font-weight: 600; }
+.analysis-read-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.analysis-read-actions :deep(.el-button) { min-height: 44px; margin: 0; }
+.analysis-overview { padding: 22px 0; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.analysis-overview :deep(.el-col) { padding-top: 10px; padding-bottom: 10px; }
+.analysis-overview :deep(.el-statistic__head) { font-size: 14px; line-height: 1.6; }
+@media (max-width: 640px) { .analysis-read-actions { width: 100%; } .analysis-read-actions :deep(.el-button) { flex: 1; } }
 </style>

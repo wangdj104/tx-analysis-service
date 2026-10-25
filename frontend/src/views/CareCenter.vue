@@ -1,14 +1,10 @@
 <template>
   <section class="care-center" aria-labelledby="care-heading" v-loading="loading && tab!=='questions' && tab!=='goals' && tab!=='appointments'">
-    <header class="care-header">
-      <div class="care-header__copy">
-        <span class="eyebrow">FAMILY CARE</span>
-        <h1 id="care-heading">{{ mode === 'PATIENT' ? 'Your care, today' : 'Care together, today' }}</h1>
-        <p class="care-context"><span>Current record</span><strong>{{ selectedPatientName || (patientId ? 'Current patient record' : 'Select a patient above') }}</strong><span v-if="patientId" class="care-record-id">Record ID: {{ patientId }}</span></p>
-      </div>
-      <picture class="care-header-art"><source media="(max-width:800px)" :srcset="careMomentsSmall"/><img :src="careMoments" alt="" width="120" height="80" decoding="async"/></picture>
-    </header>
-    <div class="care-controls">
+    <WorkspacePageHeader title-id="care-heading" eyebrow="FAMILY CARE" description="A clear place for health records, everyday tasks, and the people who care with you.">
+      <template #title>{{ mode === 'PATIENT' ? 'Your care, today' : 'Care together, today' }}</template>
+      <p class="care-context"><span>Current record</span><strong>{{ selectedPatientName || (patientId ? 'Current patient record' : 'Select a patient above') }}</strong><span v-if="patientId" class="care-record-id">Record ID: {{ patientId }}</span></p>
+      <template #actions>
+<div class="care-controls">
       <el-radio-group v-model="mode" aria-label="Care role"><el-radio-button value="PATIENT">My care</el-radio-button><el-radio-button value="FAMILY">Family care</el-radio-button></el-radio-group>
       <div class="care-controls__utilities">
         <el-switch v-model="senior" active-text="Large text" aria-label="Large text"/>
@@ -22,6 +18,8 @@
         </details>
       </div>
     </div>
+      </template>
+    </WorkspacePageHeader>
     <section v-if="mode==='FAMILY'" class="family-cards" aria-label="Family members">
       <button v-for="p in home" :key="p.patient.id" type="button" :class="{selected:p.patient.id===patientId}" :aria-pressed="p.patient.id===patientId" @click="selectCarePatient(p.patient.id)">
         <span class="family-card__heading"><strong>{{p.patient.name}}</strong><span v-if="p.patient.id===patientId" class="family-card__selected">Selected</span></span>
@@ -29,16 +27,12 @@
       </button>
     </section>
     <el-alert v-if="!patientId" title="Select a family member, or join shared care with an invitation code." :closable="false" type="info"/>
-    <p v-if="patientId"><router-link class="medication-typed-link" :to="`/medication?patientId=${patientId}`">{{medicationText('intakeTitle')}}</router-link></p>
-    <AppointmentSchedulePreview v-if="patientId && ['today','appointments'].includes(tab)" :patient-id="patientId" :inline="false" @open="row => appointmentPanel?.openSource(row)" />
-    <AppointmentFollowUpPanel v-if="patientId && ['today','appointments'].includes(tab)" ref="appointmentPanel" :patient-id="patientId" @changed="reload" />
     <el-tabs v-model="tab" class="care-tabs" :before-leave="beforeCareTabLeave">
-      <el-tab-pane label="Shared care goals" name="goals"><CommonGoalPanel ref="goalPanel" :patient-id="patientId" :patient-name="selectedPatientName" :active="tab==='goals'" :locator="goalLocator" /></el-tab-pane>
-      <el-tab-pane label="Handover & accompaniment" name="assistance"><AssistancePanel ref="assistancePanel" :source-context="handoverSourceContext" :source-preview-only="handoverSourcePreviewOnly" @source-successor="prepareHandoverSuccessor" @source-freeze="handoverFrozenId=$event" @source-created="handoverCreated" @select-handover="selectHandoverRequest" :patient-id="patientId" :assistance-id="typedAssistanceMode ? assistanceLink?.assistanceId : null" :active="tab==='assistance'" /></el-tab-pane>
       <el-tab-pane label="Today" name="today" :disabled="!patientId">
         <template v-if="!typedNarrowMode">
+        <div class="daily-care-intro"><div><p class="daily-care-eyebrow">YOUR CARE CHECKLIST</p><h2>Today and coming up</h2></div><p>Record today’s medication and review appointments and care tasks over the next 7 days.</p></div>
         <section v-if="legacyAvailable||measurementFlow.state.capabilities?.canAdopt" class="quick-actions" aria-label="Record health"><el-button class="quick-actions__primary" type="primary" @click="openQuick"><span>Record health<small>Blood pressure or glucose</small></span></el-button><el-button v-if="legacyAvailable" @click="open('SYMPTOM')">Record a symptom</el-button><el-button v-if="legacyAvailable" @click="open('QUESTION')">Add a visit question</el-button><el-button v-if="legacyAvailable&&mode==='FAMILY'" @click="open('HANDOVER')">Leave a family handover</el-button></section>
-        <MeasurementWorkflowStatus v-if="!quickVisible" :flow="measurementFlow" source-type="BP_SELF_MONITOR" @saved="quickReplaySaved" /><FollowUpList :patient-id="patientId" /><SourceMeasurementPanel v-if="measurementFlow.state.source||measurementFlow.state.receipt||measurementFlow.state.sourceReadPhase!=='idle'" :flow="measurementFlow" @changed="reload" /><PlanTaskList :patient-id="patientId" :mode="mode" />
+        <MeasurementWorkflowStatus v-if="!quickVisible" :flow="measurementFlow" source-type="BP_SELF_MONITOR" @saved="quickReplaySaved" /><SourceMeasurementPanel v-if="measurementFlow.state.source||measurementFlow.state.receipt||measurementFlow.state.sourceReadPhase!=='idle'" :flow="measurementFlow" @changed="reload" />
         <p v-if="legacyError" data-testid="legacy-care-restricted" role="status">{{legacyError}}</p>
         <template v-if="legacyAvailable">
 
@@ -52,8 +46,11 @@
         </details>
         <el-alert v-for="s in lowStocks" :key="s.id" :title="s.drugName + ' has ' + s.quantity + ' ' + s.unit + ' remaining' + (s.estimatedDays != null ? ' (about ' + s.estimatedDays + ' days). Please plan a refill.' : '. Please check the supply.')" type="warning" :closable="false"/>
       </template>
+        <section class="care-follow-up-region"><FollowUpList :patient-id="patientId" /><PlanTaskList :patient-id="patientId" :mode="mode" /></section>
               </template>
       </el-tab-pane>
+      <el-tab-pane label="Shared care goals" name="goals"><CommonGoalPanel ref="goalPanel" :patient-id="patientId" :patient-name="selectedPatientName" :active="tab==='goals'" :locator="goalLocator" /></el-tab-pane>
+      <el-tab-pane label="Handover & accompaniment" name="assistance"><AssistancePanel ref="assistancePanel" :source-context="handoverSourceContext" :source-preview-only="handoverSourcePreviewOnly" @source-successor="prepareHandoverSuccessor" @source-freeze="handoverFrozenId=$event" @source-created="handoverCreated" @select-handover="selectHandoverRequest" :patient-id="patientId" :assistance-id="typedAssistanceMode ? assistanceLink?.assistanceId : null" :active="tab==='assistance'" /></el-tab-pane>
       <el-tab-pane label="Appointments" name="appointments" :disabled="!patientId"><template v-if="legacyAvailable">
         <div class="section-head"><h2>Appointments, follow-ups, and companions</h2><el-button type="primary" @click="open('APPOINTMENT')">Add appointment</el-button></div>
         <el-calendar v-model="calendarDate"><template #date-cell="{data}"><div class="calendar-cell"><span>{{data.day.slice(8)}}</span><button v-for="a in appointments.filter(x=>x.eventAt?.startsWith(data.day)&&x.status!=='CANCELLED')" :key="a.id" @click.stop="open('APPOINTMENT',a)">{{a.title}}</button></div></template></el-calendar>
@@ -97,6 +94,12 @@
       </el-tab-pane>
       <el-tab-pane label="Backup & restore" name="backup"><FamilyBackupPanel v-if="!typedNarrowMode" @restored="reload"/></el-tab-pane>
     </el-tabs>
+    <p v-if="patientId"><router-link class="medication-typed-link" :to="`/medication?patientId=${patientId}`">{{medicationText('intakeTitle')}}</router-link></p>
+
+    <section class="care-appointment-region">
+    <AppointmentSchedulePreview v-if="patientId && ['today','appointments'].includes(tab)" :patient-id="patientId" :inline="false" @open="row => appointmentPanel?.openSource(row)" />
+    <AppointmentFollowUpPanel v-if="patientId && ['today','appointments'].includes(tab)" ref="appointmentPanel" :patient-id="patientId" @changed="reload" />
+    </section>
     <StockNotificationPanel ref="stockNotificationPanel" :patient-id="patientId" :active="tab==='stock'" @changed="stockPolicyChanged" />
     <CareEntryDialog v-if="legacyAvailable || entryKind==='QUESTION'" v-model="entryVisible" :kind="entryKind" :row="entryRow" :patient-id="patientId" :patient-name="selectedPatientName" :members="context.members" :medications="context.medications" :reports="context.reports" :appointments="appointments" @saved="entrySaved"/>
     <el-dialog v-model="quickVisible" :close-on-click-modal="!measurementLocked" :close-on-press-escape="!measurementLocked" :show-close="!measurementLocked" title="Record blood pressure / glucose" width="min(460px,94vw)"><p class="care-context">Current patient: <strong>{{ selectedPatientName || '—' }}</strong> · Record ID: {{ patientId }}</p><MeasurementWorkflowStatus :flow="measurementFlow" source-type="BP_SELF_MONITOR" @saved="quickReplaySaved" /><el-form class="measurement-entry-form" label-position="top" :disabled="busy || measurementLocked"><el-form-item label="Systolic / diastolic (mmHg)"><el-input v-model="quick.systolicBp" type="text" inputmode="decimal" /> / <el-input v-model="quick.diastolicBp" type="text" inputmode="decimal" /></el-form-item><el-form-item label="Blood glucose (optional)"><el-input v-model="quick.bloodGlucose" type="text" inputmode="decimal" /></el-form-item><el-form-item :label="awText('unit')"><el-select v-model="quick.bgUnit" :placeholder="awText('chooseUnit')"><el-option label="mmol/L" value="mmol/L"/><el-option label="mg/dL" value="mg/dL"/></el-select></el-form-item><p v-if="previousPeriod==='After Meal'">{{awText('explicitPeriodHelp')}}</p><el-form-item label="Measurement period"><el-select v-model="quick.measurePeriod" :placeholder="awText('choosePeriod')"><el-option label="Fasting" value="Fasting"/><el-option label="Two hours after a meal" value="After Meal2h"/><el-option label="Random" value="Random"/></el-select></el-form-item><el-form-item label="Notes"><el-input v-model="quick.remark"/></el-form-item><p>{{awText('newMeasurementHelp')}}</p><el-form-item :label="awText('wallTime')"><el-input v-model="quickWall" type="datetime-local" /></el-form-item><template v-if="measurementFlow.state.capabilityPhase==='enabled'"><el-form-item :label="awText('offset')"><el-input v-model="quickOffset" placeholder="+08:00" /><p>{{awText('offsetHelp')}}</p></el-form-item></template></el-form><template #footer><el-button :loading="busy" :disabled="measurementLocked || !['enabled','disabled'].includes(measurementFlow.state.capabilityPhase) || (measurementFlow.state.capabilityPhase==='enabled'&&!measurementFlow.state.capabilities?.canAdopt)" class="measurement-save" type="primary" @click="submitQuick">Save reading</el-button></template></el-dialog>
@@ -107,6 +110,7 @@
   </section>
 </template>
 <script setup>
+import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
 import CommonGoalPanel from '@/components/common-care-goal/CommonGoalPanel.vue'
 import { parseGoalRoute } from '@/utils/commonCareGoal'
 import {measurementFits} from '@/utils/measurementNumbers';
@@ -143,8 +147,6 @@ import {measurementInstant,localOffset,currentWall} from '@/utils/alertWorkflowF
 import {t as awText} from '@/utils/alertWorkflowCopy'
 import PlanTaskList from '@/components/care-plan/PlanTaskList.vue'
 import {localDateKey} from '@/utils/familyHealth'
-import careMoments from '@/assets/illustrations/care-moments.webp'
-import careMomentsSmall from '@/assets/illustrations/care-moments-small.webp'
 const stockNotificationPanel=ref(null),stockWorkPanel=ref(null);
 function stockPolicyChanged(update){if(Number(patientId.value)!==update.patientId||stockNotificationPanel.value?.ownsProjection(update)!==true)return;for(const row of context.value.stocks||[])if(Number(row.id)===update.stockId)row.reminderPolicy=update.policy;stockWorkPanel.value?.updateReminderPolicy(update)}
 const router=useRouter(),assistancePanel=ref(null),handoverSourceContext=ref(null),handoverSourcePreviewOnly=ref(false),handoverFrozenId=ref(null);
@@ -474,6 +476,19 @@ const statusText=s=>({NO_SHOW:appointmentText('NO_SHOW'),OPEN:'Open',DONE:'Compl
 const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][Number(x)]).join(', ')
 </script>
 <style scoped>
+.care-center > .workspace-page-heading :deep(.workspace-page-heading__copy) { flex-basis: 380px; }
+.care-center > .workspace-page-heading :deep(.workspace-page-heading__actions) { flex: 0 1 auto; }
+.care-follow-up-region, .care-appointment-region { margin-top: 22px; }
+@media (max-width: 768px) { .care-center > .workspace-page-heading :deep(.workspace-page-heading__actions) { flex-basis: 100%; } }
+
+.daily-care-intro { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 18px; }
+.daily-care-intro h2 { margin: 0; color: var(--ink-950); font-size: 22px; font-weight: 650; }
+.daily-care-intro > p { max-width: 46ch; margin: 0; color: var(--ink-500); line-height: 1.7; font-size: 14px; }
+.daily-care-eyebrow { margin: 0 0 7px; color: var(--care-700); font-size: 12px; letter-spacing: .06em; }
+.care-tabs :deep(.el-tabs__nav-wrap) { border-bottom: 1px solid var(--line); }
+.quick-actions__primary { flex-grow: 1.5; }
+.care-record-id { padding-left: 8px; border-left: 1px solid var(--line-strong); }
+
 .medication-status{display:inline-flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid currentColor;border-radius:7px;font-size:1em;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .medication-status svg{width:18px;height:18px;flex:0 0 18px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .medication-status[data-medication-status="PENDING"]{color:var(--info);background:var(--info-soft)}
@@ -483,16 +498,10 @@ const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednes
 .care-history{margin-bottom:20px;border:1px solid var(--line);border-radius:12px;padding:14px}.care-history>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--care-700);overflow-wrap:anywhere}.care-history>summary:before{content:"+"}.care-history[open]>summary:before{content:"−"}.care-history>summary:focus-visible{outline:2px solid var(--care-700);outline-offset:3px}.care-history>.care-card{margin-top:12px}
 
 .care-center { max-width: 1400px; margin: auto; padding: 24px 28px 32px; }
-.care-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
-.care-header__copy { min-width: 0; }
-.eyebrow { color: var(--care-700); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
-.care-header h1 { margin: 5px 0 8px; font-size: 28px; line-height: 1.25; letter-spacing: -.025em; }
 .care-context { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--ink-500); font-size: 14px; }
 .care-context strong { color: var(--ink-950); font-size: 16px; overflow-wrap: anywhere; }
-.care-header-art { width: 120px; height: 80px; flex: 0 0 auto; }
-.care-header-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .care-controls, .care-controls__utilities { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
-.care-controls { justify-content: space-between; margin-bottom: 20px; }
+.care-controls { justify-content: flex-end; margin-bottom: 0; }
 .care-controls :deep(.el-radio-button__inner) { min-height: 42px; display: inline-flex; align-items: center; padding: 10px 18px; font-size: 14px; }
 .care-options { position: relative; }
 .care-options summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; color: var(--care-700); font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 8px; list-style: none; }
@@ -510,7 +519,7 @@ const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednes
 .family-cards strong { color: var(--ink-950); font-size: 18px; overflow-wrap: anywhere; }
 .family-card__selected { margin-left: auto; font-size: 12px; color: var(--care-700); font-weight: 700; }
 .care-center small { color: var(--ink-500); font-size: 14px; line-height: 1.55; }
-.care-tabs { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 0 20px 20px; }
+.care-tabs { min-width: 0; background: transparent; border: 0; border-radius: 0; padding: 0; }
 .care-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .care-tabs :deep(.el-tabs__item) { height: 54px; padding-inline: 16px; font-size: 15px; }
 .care-tabs :deep(.el-tabs__nav-next), .care-tabs :deep(.el-tabs__nav-prev) { line-height: 54px; }
@@ -542,16 +551,13 @@ const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednes
 @media (max-width: 1100px) { .care-columns { grid-template-columns: 1fr; } }
 @media (max-width: 768px) {
   .care-center { padding: 18px 14px 24px; }
-  .care-header { margin-bottom: 14px; gap: 10px; }
-  .care-header h1 { font-size: 25px; }
-  .care-header-art { width: 84px; height: 64px; }
-  .care-controls { gap: 10px; margin-bottom: 16px; }
+  .care-controls { gap: 10px; margin-bottom: 0; }
   .care-controls__utilities { gap: 12px; }
   .care-controls :deep(.el-radio-button__inner) { padding-inline: 14px; }
   .family-cards { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .family-cards button { padding: 12px; }
   .family-card__selected { margin-left: 0; }
-  .care-tabs { padding: 0 12px 12px; }
+  .care-tabs { padding: 0; }
   .care-tabs :deep(.el-tabs__item) { height: 48px; }
   .care-tabs :deep(.el-tabs__nav-next), .care-tabs :deep(.el-tabs__nav-prev) { line-height: 48px; }
   .care-tabs :deep(.el-tabs__content) { padding-top: 14px; }
@@ -565,7 +571,6 @@ const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednes
   .care-tabs :deep(.el-calendar-day) { height: 85px; padding: 4px; }
 }
 @media (max-width: 480px) {
-  .care-header-art { display: none; }
   .care-controls__utilities { width: 100%; justify-content: space-between; }
   .family-cards { grid-template-columns: 1fr; }
 }
