@@ -8,7 +8,7 @@ chinese_frontend="$repository_root/cn/frontend"
 english_output="$english_frontend/dist"
 
 npm --prefix "$english_frontend" ci
-npm --prefix "$english_frontend" run build
+SKIP_BILINGUAL_POSTBUILD=1 npm --prefix "$english_frontend" run build
 npm --prefix "$chinese_frontend" ci
 npm --prefix "$chinese_frontend" run build
 
