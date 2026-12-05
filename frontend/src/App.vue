@@ -82,7 +82,7 @@
       </div>
       <template #footer><span class="workspace-search-hint">↑↓ to select · Enter to open selection · Esc to close</span></template>
     </el-dialog>
-    <el-dialog v-model="accountVisible" title="Current Account" width="min(440px, 94vw)" class="workspace-account-dialog">
+    <el-dialog v-if="!route.meta.hideNav" v-model="accountVisible" title="Current Account" width="min(440px, 94vw)" class="workspace-account-dialog" destroy-on-close>
       <div class="workspace-account-summary"><span class="workspace-account__avatar">{{ accountName.slice(0, 1) }}</span><div><strong>{{ accountName }}</strong><p>{{ userRoles }}</p></div></div>
       <template #footer><el-button @click="accountVisible = false">Close</el-button><el-button @click="openPasswordDialog">Change Password</el-button><el-button type="danger" plain @click="accountVisible = false; handleLogout()">Sign Out</el-button></template>
     </el-dialog>
@@ -812,6 +812,10 @@ function switchPatient(id) {
 
 // Sign Out
 const handleLogout = () => {
+  accountVisible.value = false;
+  passwordVisible.value = false;
+  searchVisible.value = false;
+  mobileNavVisible.value = false;
   logout();
   resetNavState();
   ElMessage.success('Signed out successfully.');
@@ -854,6 +858,9 @@ watch(
   async (path, oldPath) => {
     mobileNavVisible.value = false;
     if (path === '/login') {
+      accountVisible.value = false;
+      passwordVisible.value = false;
+      searchVisible.value = false;
       if (!localStorage.getItem('token')) {
         resetNavState();
       }

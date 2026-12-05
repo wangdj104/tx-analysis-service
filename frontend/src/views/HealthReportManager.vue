@@ -52,9 +52,9 @@
               </el-col>
             </el-row>
             <section class="report-export-scope" aria-live="polite">
-              <strong>Report for：{{ currentPatientName || '—' }} · Record #{{ currentPatientId || '—' }}</strong>
+              <strong>Report for: {{ currentPatientName || '—' }} · Record #{{ currentPatientId || '—' }}</strong>
               <p>{{ reportTypeOptions.find(option => option.value === form.reportType)?.label || '—' }} · {{ form.format.toUpperCase() }}</p>
-              <p>Inclusive dates：{{ reportDateRange ? `${reportDateRange.from} – ${reportDateRange.to}` : 'Select a date range' }}</p>
+              <p>Inclusive dates: {{ reportDateRange ? `${reportDateRange.from} – ${reportDateRange.to}` : 'Select a date range' }}</p>
               <p>This report contains personal health information and is not anonymized. Check its contents and recipient before sharing.</p>
             </section>
             <el-form-item class="report-export-actions">

@@ -82,7 +82,7 @@
       </div>
       <template #footer><span class="workspace-search-hint">↑↓ 选择 · Enter 打开所选结果 · Esc 关闭</span></template>
     </el-dialog>
-    <el-dialog v-model="accountVisible" title="当前账号" width="min(440px, 94vw)" class="workspace-account-dialog">
+    <el-dialog v-if="!route.meta.hideNav" v-model="accountVisible" title="当前账号" width="min(440px, 94vw)" class="workspace-account-dialog" destroy-on-close>
       <div class="workspace-account-summary"><span class="workspace-account__avatar">{{ accountName.slice(0, 1) }}</span><div><strong>{{ accountName }}</strong><p>{{ userRoles }}</p></div></div>
       <template #footer><el-button @click="accountVisible = false">关闭</el-button><el-button @click="openPasswordDialog">修改密码</el-button><el-button type="danger" plain @click="accountVisible = false; handleLogout()">退出登录</el-button></template>
     </el-dialog>
@@ -812,6 +812,10 @@ function switchPatient(id) {
 
 // Sign Out
 const handleLogout = () => {
+  accountVisible.value = false;
+  passwordVisible.value = false;
+  searchVisible.value = false;
+  mobileNavVisible.value = false;
   logout();
   resetNavState();
   ElMessage.success('已退出登录。');
@@ -854,6 +858,9 @@ watch(
   async (path, oldPath) => {
     mobileNavVisible.value = false;
     if (path === '/login') {
+      accountVisible.value = false;
+      passwordVisible.value = false;
+      searchVisible.value = false;
       if (!localStorage.getItem('token')) {
         resetNavState();
       }
