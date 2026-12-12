@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as medicationApi from '@/api/medicationExecution';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const unwrap = response => { if (response?.code && response.code !== 200) throw Object.assign(new Error('REQUEST_REJECTED'), { status: response.code, data: response.data }); return response && Object.hasOwn(response, 'data') ? response.data : response; };
@@ -18,12 +18,42 @@ export function useMedicationExecution(patientRef, deps = {}) {
   function create() { return createHouseholdCommandSession({ patient, captureAuth, isAuthCurrent, events: host, newKey }); }
   function clear() { session.dispose(); for (const c of controllers) c.abort(); controllers.clear(); deliveryAttempt = null; loadingRequest = null; Object.assign(state, initial()); if (!disposed) session = create(); }
   function fail(error) { if ([401,403].includes(status(error))) { clear(); state.phase = 'forbidden'; state.error = 'ACCESS_DENIED'; } else state.error = error?.response?.data?.data?.errorCode || error?.data?.errorCode || 'REQUEST_FAILED'; }
-  async function read(lane, fetch, apply) { if (disposed || !patient()) return { phase: 'unavailable' }; const origin = session, context = origin.capture(lane), controller = new AbortController(); controllers.add(controller); const options = { expectedAuth: context.auth, signal: controller.signal, patientId: patient() }; try { const data = unwrap(await fetch(options)); if (origin !== session || !origin.owns(context) || controller.signal.aborted) return { phase: 'discarded' }; apply(data); return { phase: 'succeeded' }; } catch (error) { if (origin !== session || !origin.owns(context) || controller.signal.aborted) return { phase: 'discarded' }; fail(error); return { phase: state.phase === 'forbidden' ? 'forbidden' : 'unavailable' }; } finally { controllers.delete(controller); } }
+  let failedRead = null;
+  async function read(lane, fetch, apply) {
+    if (disposed || !patient()) return { phase: 'unavailable' };
+    const origin = session, context = origin.capture(lane), controller = new AbortController();
+    controllers.add(controller);
+    const options = { expectedAuth: context.auth, signal: controller.signal, patientId: patient() };
+    try {
+      const data = unwrap(await fetch(options));
+      if (origin !== session || !origin.owns(context) || controller.signal.aborted) return { phase: 'discarded' };
+      apply(data);
+      if (origin !== session) return { phase: 'discarded' };
+      // 只清除本次成功重试的读取提示，不能覆盖其他读取失败或正在处理的命令结果。
+      if (failedRead?.origin === origin && failedRead.lane === lane && state.error === failedRead.code
+          && ['idle', 'succeeded'].includes(state.phase)) {
+        state.error = null;
+        failedRead = null;
+      }
+      if (lane === 'capabilities' && state.phase === 'forbidden' && data?.read) {
+        state.phase = 'idle'; state.error = null;
+      }
+      return { phase: 'succeeded' };
+    } catch (error) {
+      if (origin !== session || !origin.owns(context) || controller.signal.aborted) return { phase: 'discarded' };
+      fail(error);
+      failedRead = origin === session ? { origin, lane, code: state.error } : null;
+      return { phase: state.phase === 'forbidden' ? 'forbidden' : 'unavailable' };
+    } finally { controllers.delete(controller); }
+  }
   async function load() {
     const origin = session, request = {}; loadingRequest = request; state.loading = true;
     try {
-      const result = await read('capabilities', options => api.capabilities(patient(), options), data => { state.capabilities = data; });
-      if (origin === session && loadingRequest === request && result.phase === 'succeeded' && state.capabilities?.read) await loadList();
+      const result = await read('capabilities', options => api.capabilities(patient(), options), data => {
+        state.capabilities = data;
+        if (!data?.read) { state.items = []; state.nextCursor = null; }
+      });
+      if (origin === session && loadingRequest === request && result.phase === 'succeeded' && state.capabilities?.read) return await loadList();
       return result;
     } finally {
       // View ownership may be discarded without replacing this request's busy-indicator ownership.
@@ -89,7 +119,7 @@ export function useMedicationExecution(patientRef, deps = {}) {
   function newReconciliation() { if (!state.reviewedWinner || state.detail?.executionId !== state.reviewedWinner || !state.detail.allowedCommands?.includes('NEW_RECONCILIATION')) return false; session.reset(); state.operation = 'NEW_RECONCILIATION'; state.phase = 'idle'; state.error = null; state.dialog = true; return true; }
   function close() { session.close(); state.dialog = false; state.draft = null; state.operation = null; state.detail = null; state.replacementPreview = null; state.intakes = []; state.intakeCursor = null; state.factIntake = null; state.personalMedication = null; state.events = []; state.deliveries = []; state.reviewedWinner = null; }
   async function retryDelivery(row, acknowledged) { if (!state.detail || !row?.canRetry || !state.deliveries.some(item => item.id === row.id && item.retryToken === row.retryToken)) return { phase: 'unavailable' }; if (row.requiresDuplicateRiskAcknowledgement && !acknowledged) return { phase: 'acknowledgement-required' }; if (state.deliveryPhase === 'conflict') return { phase: 'decision-required' }; if (state.deliveryPhase === 'submitting') return { phase: 'unavailable' }; if (deliveryAttempt && state.deliveryPhase === 'unknown' && deliveryAttempt.id !== row.id) return { phase: 'unavailable' }; const origin = session, context = origin.capture('delivery-retry'); if (!deliveryAttempt || state.deliveryPhase !== 'unknown') deliveryAttempt = Object.freeze({ id: row.id, body: Object.freeze({ retryToken: row.retryToken, duplicateRiskAcknowledged: !!acknowledged }) }); const attempt = deliveryAttempt; state.deliveryPhase = 'submitting'; try { await api.retryDelivery(attempt.id, attempt.body, { expectedAuth: context.auth }); if (origin !== session || !origin.owns(context)) return { phase: 'discarded' }; state.deliveryPhase = 'succeeded'; deliveryAttempt = null; await loadDeliveries(); return { phase: 'succeeded' }; } catch (error) { if (origin !== session || !origin.owns(context)) return { phase: 'discarded' }; if ([401,403].includes(status(error))) { fail(error); return { phase: 'forbidden' }; } state.deliveryPhase = status(error) === 409 ? 'conflict' : status(error) === 400 ? 'invalid' : 'unknown'; if (state.deliveryPhase !== 'unknown') deliveryAttempt = null; return { phase: state.deliveryPhase }; } }
-  const onIdentity = () => clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
+  const onIdentity = event => { if (isSessionContextEvent(event)) clear(); }; for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
   const stop = watch(patientRef, clear, { flush: 'sync' });
   function dispose() { disposed = true; stop(); clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.removeEventListener?.(event, onIdentity); }
   if (getCurrentScope()) onScopeDispose(dispose);

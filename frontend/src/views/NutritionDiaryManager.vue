@@ -2,7 +2,7 @@
   <el-container class="module-page nutrition-diary-page">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Nutrition Diary" description="Record daily meals and symptoms to track changes in nutritional health" eyebrow="Personal care · Records">
+        <WorkspacePageHeader title="Nutrition Diary" description="Record daily meals and symptoms to track changes in nutritional health" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong> · {{ currentPatientName }}</p>
           <div class="nutrition-summary" aria-label="Record overview">
               <div class="summary-item">

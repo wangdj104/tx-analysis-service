@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="健康报告导出" description="生成综合健康数据报告，包括透析趋势、血压分析和营养日记。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="健康报告导出" description="生成综合健康数据报告，包括透析趋势、血压分析和营养日记。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong> · {{ currentPatientName }}</p>
         </WorkspacePageHeader>
 

@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as appointmentApi from '@/api/visitFollowUp';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const unwrap = response => { if (response?.code && response.code !== 200) throw Object.assign(new Error('REQUEST_REJECTED'), { status: response.code, data: response.data }); return response && Object.hasOwn(response, 'data') ? response.data : response; };
@@ -14,7 +14,7 @@ export function useVisitFollowUp(patientRef, deps = {}) {
   const captureAuth = deps.captureAuth || (() => ({ ...captureAuthSession(), actorId: localStorage.getItem('userId') }));
   const isAuthCurrent = deps.isAuthCurrent || (value => isAuthSessionCurrent(value) && value.actorId === localStorage.getItem('userId'));
   const newKey = deps.newKey || (() => globalThis.crypto.randomUUID());
-  const initial = () => ({ capabilities: null, preview: null, previewPhase: 'idle', owners: [], ownerCursor: null, ownerPhase: 'idle', doctors: [], doctorCursor: null, doctorPhase: 'idle', candidatePhase: 'idle', detail: null, items: [], nextCursor: null, events: [], eventCursor: null, candidates: [], candidateCursor: null, target: null, operation: null, draft: null, submitted: null, receipt: null, phase: 'idle', readPhase: 'idle', error: null, compared: false });
+  const initial = () => ({ capabilities: null, capabilityPhase: 'idle', preview: null, previewPhase: 'idle', owners: [], ownerCursor: null, ownerPhase: 'idle', doctors: [], doctorCursor: null, doctorPhase: 'idle', candidatePhase: 'idle', detail: null, items: [], pageCursor: null, nextCursor: null, events: [], eventCursor: null, candidates: [], candidateCursor: null, target: null, operation: null, draft: null, submitted: null, receipt: null, phase: 'idle', readPhase: 'idle', error: null, compared: false });
   const state = reactive(initial()), controllers = new Map();
   let disposed = false, selected = null, commandAuth = null, session = create();
   function create() { return createHouseholdCommandSession({ patient, captureAuth, isAuthCurrent, events: host, newKey }); }
@@ -32,13 +32,26 @@ export function useVisitFollowUp(patientRef, deps = {}) {
       fail(error); return { phase: 'unavailable' };
     } finally { if (controllers.get(lane) === controller) controllers.delete(lane); }
   }
-  const loadCapabilities = () => read('capabilities', options => api.capabilities(patient(), options), data => { state.capabilities = data; });
+  async function loadCapabilities() {
+    state.capabilityPhase = 'loading';
+    const result = await read('capabilities', options => api.capabilities(patient(), options), data => {
+      if (typeof data?.appointments !== 'boolean') throw Error('INVALID_CAPABILITIES');
+      state.capabilities = data;
+      state.capabilityPhase = 'ready';
+      if (!data.appointments) {
+        state.items = []; state.pageCursor = null; state.nextCursor = null;
+        state.readPhase = 'idle';
+      }
+    });
+    if (result.phase === 'unavailable') { state.capabilities = null; state.capabilityPhase = 'unavailable'; }
+    return result;
+  }
   function loadPage(next = false) {
     const cursor = next ? state.nextCursor : null; if (next && !cursor) return Promise.resolve({ phase: 'unavailable' });
     state.items = []; state.readPhase = 'loading';
     return read('list', options => api.appointments({ patientId: patient(), limit: 25, ...(cursor ? { cursor } : {}) }, options), data => {
       if (!Array.isArray(data.items) || data.items.length > 25 || data.items.some(item => Number(item.patientId) !== patient())) throw Error('PATIENT_MISMATCH');
-      state.items = data.items; state.nextCursor = data.nextCursor; state.readPhase = 'ready';
+      state.items = data.items; state.pageCursor = cursor; state.nextCursor = data.nextCursor; state.readPhase = 'ready';
     }).then(result => { if (result.phase === 'unavailable') state.readPhase = 'unavailable'; return result; });
   }
   async function open(kind, id, preserve = false) {
@@ -114,8 +127,18 @@ export function useVisitFollowUp(patientRef, deps = {}) {
       state[field] = data.items; state[cursorField] = data.nextCursor; state[phase] = 'ready';
     }).then(result => { if (result.phase === 'unavailable') state[phase] = 'unavailable'; return result; });
   }
-  function loadPreview() {
+  async function loadPreview() {
     state.preview = null; state.previewPhase = 'loading';
+    // 首页也要先核对当前成员的预约读取资格。功能关闭时仍按服务端返回的读取资格展示历史。
+    const access = await loadCapabilities();
+    if (access.phase !== 'succeeded') {
+      if (access.phase === 'unavailable') state.previewPhase = 'unavailable';
+      return access;
+    }
+    if (!state.capabilities?.appointments) {
+      state.previewPhase = 'unavailableForPatient';
+      return { phase: 'unavailableForPatient' };
+    }
     return read('preview', options => api.nextAppointments(patient(), options), data => {
       if (data.patientId !== patient() || !Array.isArray(data.lanes) || data.lanes.length !== 2 || new Set(data.lanes.map(row => row.sourceKind)).size !== 2 || data.lanes.some(row => !['CARE_ITEM_APPOINTMENT','CARE_APPOINTMENT'].includes(row.sourceKind) || !['READY','EMPTY','UNAVAILABLE'].includes(row.status) || row.status === 'READY' && (!row.item || row.item.patientId !== patient() || row.item.sourceKind !== row.sourceKind || !validId(row.item.sourceId)) || row.status !== 'READY' && row.item != null)) throw Error('PATIENT_MISMATCH');
       state.preview = data; state.previewPhase = 'ready';
@@ -125,9 +148,11 @@ export function useVisitFollowUp(patientRef, deps = {}) {
   function loadEvents(next = false) { const detail = state.detail, cursor = next ? state.eventCursor : null; if (!detail || next && !cursor) return Promise.resolve({ phase: 'unavailable' }); return read('events', options => api.events(patient(), detail.sourceKind, detail.sourceId, { limit: 25, ...(cursor ? { cursor } : {}) }, options), data => { state.events = data.items; state.eventCursor = data.nextCursor; }); }
   function cancelDraft() { if (locked()) return false; session.reset(); state.draft = null; state.operation = null; state.submitted = null; state.phase = 'idle'; state.compared = false; state.target = null; return true; }
   function locked() { return ['unknown', 'submitting'].includes(state.phase); }
-  const listeners = ['auth-session-cleared', 'auth-session-changed', 'storage', 'patient-changed']; for (const name of listeners) host?.addEventListener?.(name, clear);
+  const listeners = ['auth-session-cleared', 'auth-session-changed', 'storage', 'patient-changed'];
+  const onIdentity = event => { if (isSessionContextEvent(event)) clear(); };
+  for (const name of listeners) host?.addEventListener?.(name, onIdentity);
   const stop = watch(patient, clear, { flush: 'sync' });
-  function dispose() { disposed = true; stop?.(); clear(); for (const name of listeners) host?.removeEventListener?.(name, clear); }
+  function dispose() { disposed = true; stop?.(); clear(); for (const name of listeners) host?.removeEventListener?.(name, onIdentity); }
   if (getCurrentScope()) onScopeDispose(dispose);
   return { state, loadCapabilities, loadPage, loadPeople, loadPreview, open, reloadSelected, hasSelection: () => !!selected, begin, submit, retry, compare, editAfterComparison, loadCandidates, selectTarget, loadEvents, cancelDraft, locked, clear, dispose };
 }

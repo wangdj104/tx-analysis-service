@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="健康告警" description="系统每 10 分钟自动检查一次，请核对依据并记录每次临床处置。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="健康告警" description="系统每 10 分钟自动检查一次，请核对依据并记录每次临床处置。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
           <template #actions>
             <div class="right">

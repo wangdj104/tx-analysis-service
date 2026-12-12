@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as assistanceApi from '@/api/emergencyAssistance';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const unwrap = response => {
@@ -548,7 +548,7 @@ export function useEmergencyAssistance(patientRef, deps = {
             ;
         }
     }
-    const onIdentity = () => clear();
+    const onIdentity = event => { if (isSessionContextEvent(event)) clear(); };
     for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event,
     onIdentity);
     const stop = watch(patientRef, clear, {

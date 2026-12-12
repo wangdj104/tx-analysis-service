@@ -1,4 +1,7 @@
 const copy = {
+  "noAppointmentStorage": "Appointment follow-up records are not installed in this environment.",
+  "noAppointmentAccess": "You do not have access to this member’s appointments.",
+  "ACCESS_DENIED": "You do not have access to this member’s appointments.",
   "recordsSeparate": "Review each type of record separately; these results are not aggregated. Access is checked when you open the record.",
   "attendanceRecords": "Attendance reports",
   "physicianRecords": "Clinician records",

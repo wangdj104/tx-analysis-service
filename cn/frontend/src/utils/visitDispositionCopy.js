@@ -1,4 +1,6 @@
 const words = {
+ noVisitStorage:'当前环境尚未启用就诊随访记录。',
+ noVisitAccess:'当前账号无权查看该成员的就诊摘要。',
  planSaved:'计划步骤已保存。请在计划编辑器发布后关闭编辑器，再在这里选择当前行动。本次就诊决定尚未保存。',returnVisit:'返回这条就诊摘要',navigationChanged:'当前计划版本或行动与就诊链接不一致，请返回就诊重新核对决定。',
  recordedAt:'记录时间',openPlans:'另行创建协作计划',
  title:'就诊摘要与后续安排',patient:'患者',refresh:'刷新当前记录',loading:'正在读取当前有权查看的记录…',empty:'本页暂无就诊摘要',first:'第一页',next:'下一页',open:'打开这份摘要',readOnly:'当前会话暂无可执行的新操作',create:'填写新的就诊摘要',CREATE_VISIT:'保存未发布摘要',PUBLISH_VISIT:'发布这份摘要',SET_DISPOSITION:'记录专业决定',REVISE_DISPOSITION:'修订专业决定',

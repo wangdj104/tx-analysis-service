@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Health Alerts" description="Automatic checks run every 10 minutes. Review evidence and document each clinical response." eyebrow="Personal care · Records">
+        <WorkspacePageHeader title="Health Alerts" description="Automatic checks run every 10 minutes. Review evidence and document each clinical response." eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
           <template #actions>
             <div class="right">

@@ -1,7 +1,7 @@
 <template>
-  <main class="automation-page">
+  <section class="page-inner automation-page">
     <el-alert v-if="!patientId" title="Select a family member in the top bar first." type="warning" :closable="false" show-icon/>
-    <WorkspacePageHeader  :heading-level="2" title="Automated Health Analysis" description="Scheduled runs create review-required drafts. Notifications contain no clinical recommendation until you approve one." eyebrow="Personal care · Records">
+    <WorkspacePageHeader title="Automated Health Analysis" description="Scheduled runs create review-required drafts. Notifications contain no clinical recommendation until you approve one." eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ patientId ? patientId : 'Select a patient' }}</strong></p>
           <template #actions>
             <el-button type="primary" :disabled="!patientId" @click="openCreate">Add automation</el-button>
@@ -30,7 +30,7 @@
       <template #footer><el-button @click="visible=false">Cancel</el-button><el-button type="primary" :loading="saving" @click="submit">Save</el-button></template>
     </el-dialog>
     <el-dialog v-model="resultVisible" title="Latest analysis draft" width="min(760px,96vw)"><el-alert title="This draft has not been clinically approved. Review it in the Clinical Workbench before sharing." type="warning" :closable="false" show-icon/><pre class="analysis-result">{{resultContent}}</pre></el-dialog>
-  </main>
+  </section>
 </template>
 <script setup>
 import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';

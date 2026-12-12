@@ -15,8 +15,27 @@ test('uncertain navigation guard retains the request through route, patient-chan
  const Vue=await import('vue'),source=readFileSync(new URL('../src/composables/useAlertWorkflowNavigation.js',import.meta.url),'utf8'),host=new EventTarget(),routes=[],cleanups=[],scope=Vue.effectScope(),state=Vue.reactive({commandPhase:'idle',sourcePhase:'uncertain',deliveryPhase:'idle',navigationBlocked:false});const fn=new Function('onMounted','onUnmounted','watch','onBeforeRouteLeave','onBeforeRouteUpdate','window',source.replace(/^import .*$/gm,'').replace(/export /g,'')+';return useAlertWorkflowNavigation')(cb=>cb(),cb=>cleanups.push(cb),Vue.watch,fn=>routes.push(fn),fn=>routes.push(fn),host);const guard=scope.run(()=>fn({state}));assert.equal(guard.guard(),false);assert.equal(state.navigationBlocked,true);const event=new Event('care-plan-before-context-change',{cancelable:true});host.dispatchEvent(event);assert.equal(event.defaultPrevented,true);assert.equal(routes.length,2);state.sourcePhase='succeeded';assert.equal(state.navigationBlocked,false);assert.equal(routes[0](),true);cleanups.forEach(fn=>fn());scope.stop()
 })
 test('care-home restrictions do not switch an independently authorized measurement patient or close its form',async()=>{
- const {ref,reactive}=await import('vue'),source=readFileSync(new URL('../src/views/CareCenter.vue',import.meta.url),'utf8'),code=source.slice(source.indexOf('async function reload()'),source.indexOf('\nfunction selectCarePatient'));
- const patientId=ref(42),quickVisible=ref(true),bindings={typedStockMode:ref(false),typedNarrowMode:ref(false),generation:0,loading:ref(false),legacyError:ref(''),home:ref([]),patientId,patientList:ref([{id:42,patientName:'Synthetic'}]),setPatientList:list=>{patientId.value=list[0].id},api:{getCareHome:async()=>({data:[{patient:{id:1,name:'Synthetic other'}}]}),getCareContext:async()=>{throw {code:403}}},context:ref({}),legacyAvailable:ref(false),items:ref([]),profile:reactive({}),entryVisible:ref(false),entryRow:ref(null),quickVisible,resetQuick:()=>{},measurementFlow:{state:{capabilityPhase:'enabled',capabilities:{canAdopt:true}}}};const reload=new Function(...Object.keys(bindings),code+';return reload')(...Object.values(bindings));await reload();assert.equal(patientId.value,42);assert.equal(quickVisible.value,true)
+ const {ref,reactive}=await import('vue'),source=readFileSync(new URL('../src/views/CareCenter.vue',import.meta.url),'utf8'),code=source.slice(source.indexOf('async function reload(source)'),source.indexOf('\nfunction selectCarePatient'));
+ const patientId=ref(42),quickVisible=ref(true),bindings={backgroundRefresh:ref(false),document:{hidden:false},tab:ref('today'),busy:ref(false),stockVisible:ref(false),intakeVisible:ref(false),ordinaryPageAdvanced:ref(true),ordinaryPageError:ref(true),ordinaryPageLoading:ref(true),typedStockMode:ref(false),typedNarrowMode:ref(false),generation:0,loading:ref(false),legacyError:ref(''),home:ref([]),patientId,patientList:ref([{id:42,patientName:'Synthetic'}]),setPatientList:list=>{patientId.value=list[0].id},api:{getCareHome:async()=>({data:[{patient:{id:1,name:'Synthetic other'}}]}),getCareContext:async()=>{throw {code:403}}},context:ref({}),legacyAvailable:ref(false),items:ref([]),profile:reactive({}),entryVisible:ref(false),entryRow:ref(null),quickVisible,resetQuick:()=>{},measurementFlow:{state:{capabilityPhase:'enabled',capabilities:{canAdopt:true}}}};const {reload, refreshToday}=new Function(...Object.keys(bindings),code+';return {reload, refreshToday}')(...Object.values(bindings));await reload()
+  assert.equal(patientId.value,42)
+  assert.equal(quickVisible.value,true)
+  assert.equal(bindings.ordinaryPageAdvanced.value, false)
+  assert.equal(bindings.ordinaryPageError.value, false)
+  assert.equal(bindings.ordinaryPageLoading.value, false)
+  assert.equal(bindings.backgroundRefresh.value, false)
+  assert.equal(refreshToday(), undefined)
+  quickVisible.value = false
+  bindings.document.hidden = true
+  assert.equal(refreshToday(), undefined)
+  bindings.document.hidden = false
+  const first = refreshToday()
+  assert.equal(bindings.backgroundRefresh.value, true)
+  assert.equal(bindings.loading.value, true)
+  assert.equal(refreshToday(), undefined)
+  await first
+  assert.equal(bindings.loading.value, false)
+  await reload()
+  assert.equal(bindings.backgroundRefresh.value, false)
 })
 
 test('self-monitor creation never submits hidden metrics from a previous type choice',()=>{const input={measureType:'BG',systolicBp:180,diastolicBp:110,bloodGlucose:8,bgUnit:'mmol/L',measurePeriod:'Fasting'};const payload=forms.selfMonitorInput(input);assert.equal(payload.systolicBp,null);assert.equal(payload.diastolicBp,null);assert.equal(payload.bloodGlucose,8);assert.equal(input.systolicBp,180);const bp=forms.selfMonitorInput({...input,measureType:'BP'});assert.equal(bp.bloodGlucose,null);assert.equal(bp.bgUnit,null);assert.equal(bp.measurePeriod,null)})

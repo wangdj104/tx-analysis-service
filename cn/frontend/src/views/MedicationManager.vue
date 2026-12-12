@@ -271,7 +271,7 @@
 
           <!-- Medication Reminders -->
           <div v-show="activeMenu === 'remind'" class="remind-panel">
-            <MedicationReminderPanel :patient-id="currentPatientId" :medications="drugs" />
+            <MedicationReminderPanel :active="activeMenu === 'remind'" :patient-id="currentPatientId" :medications="drugs" />
 
           </div>
         </div>
@@ -418,14 +418,15 @@ import { useTableColumns } from '@/composables/useTableColumns';
 const route = useRoute();
 const menuTabs = ['drugs', 'logs', 'upload', 'category', 'remind'];
 const activeMenu = ref(menuTabs.includes(route.query.tab) ? route.query.tab : 'drugs');
-watch(() => route.query.tab, (tab) => {
-  handleMenuSelect(menuTabs.includes(tab) ? tab : 'drugs');
-});
 const isMobile = ref(false);
 const patientList = ref([]);
 
 const { currentPatientId } = useCurrentPatient();
 const medicationDeepLink = computed(() => route.query.executionId != null || route.query.patientId != null);
+watch([() => route.query.tab, medicationDeepLink], ([tab]) => {
+  activeMenu.value = menuTabs.includes(tab) ? tab : 'drugs';
+  loadMedicationTab();
+});
 const safeLinkId = value => typeof value === 'string' && /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 const reconciliationPatient = computed(() => medicationDeepLink.value ? safeLinkId(route.query.patientId) : currentPatientId.value);
 const reconciliationExecution = computed(() => medicationDeepLink.value ? safeLinkId(route.query.executionId) : null);
@@ -692,23 +693,20 @@ watch(currentPatientId, (newVal, oldVal) => {
   uploadForm.patientId = newVal;
   logFilter.patientId = newVal;
   logFilter.patientName = '';
-  loadDrugs();
-  loadActiveDrugs();
-  if (activeMenu.value === 'logs') loadLogs();
+  loadMedicationTab();
 }, { flush: 'sync' });
 
 function checkMobile() {
   isMobile.value = window.innerWidth <= 768;
 }
 
-function handleMenuSelect(index) {
-  activeMenu.value = index;
-  if (['drugs', 'category', 'logs', 'remind'].includes(index)) {
-    loadPatientList();
-    loadDrugs();
-    loadActiveDrugs();
-  }
-  if (index === 'logs') loadLogs();
+// 药品清单、分类和提醒共用药品名称。上传和服药记录各自需要患者选择器。
+function loadMedicationTab() {
+  if (medicationDeepLink.value) return;
+  const tab = activeMenu.value;
+  if (tab === 'upload' || tab === 'logs') loadPatientList();
+  if (tab === 'logs') loadLogs();
+  if (['drugs', 'category', 'remind'].includes(tab)) loadDrugs();
 }
 
 function getDosageFormName(code) {
@@ -751,13 +749,14 @@ async function loadDrugs() {
 }
 
 async function loadActiveDrugs() {
-  if (medicationDeepLink.value) return;
+  if (medicationDeepLink.value || !logDialogVisible.value) return;
   const request = ++activeDrugReadVersion;
   const context = patientVersion;
-  const patientId = logDialogVisible.value ? editingLog.patientId : currentPatientId.value;
+  const patientId = editingLog.patientId;
   const isCurrent = () => viewActive && context === patientVersion && request === activeDrugReadVersion;
   activeDrugs.value = [];
   try {
+    if (!patientId) return;
     const res = await api.listActiveMedications(patientId);
     if (!isCurrent()) return;
     if (res.code === 200) {
@@ -1106,7 +1105,9 @@ async function loadPatientList() {
       patientList.value = res.data || [];
     }
   } catch (e) {
-    console.error('Failed to load patients', e);
+    if (!viewActive || e?.code === 'ERR_CANCELED') return;
+    const status = Number(e?.response?.status || e?.code);
+    console.error('patient_names_failed', { status: Number.isInteger(status) && status >= 400 && status <= 599 ? status : 0 });
   }
 }
 
@@ -1114,10 +1115,7 @@ onMounted(() => {
   checkMobile();
   window.addEventListener('resize', checkMobile);
   window.addEventListener('paste', handlePaste);
-  loadPatientList();
-  loadDrugs();
-  loadActiveDrugs();
-  if (activeMenu.value === 'logs') loadLogs();
+  loadMedicationTab();
 });
 
 onUnmounted(() => {

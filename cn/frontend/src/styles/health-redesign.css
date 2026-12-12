@@ -14,7 +14,8 @@
   --app-brand-gradient-v: var(--care-700); --app-brand-gradient-135: var(--care-700);
   --app-radius-xl: 16px; --app-radius-lg: 14px; --app-radius-md: 11px; --app-radius-sm: 8px;
   --app-shadow-xs: 0 1px 2px rgb(43 64 37 / 2%); --app-shadow-panel: 0 4px 20px rgb(43 64 37 / 3%); --app-shadow-lifted: 0 10px 30px rgb(43 64 37 / 8%);
-  --app-content-max: 1500px;
+  --app-content-max: 100%;
+  --workspace-gutter: clamp(20px, 2vw, 32px);
   --el-color-primary: var(--care-700); --el-color-primary-light-3: #5b9981; --el-color-primary-light-5: #8fb9a7;
   --el-color-primary-light-7: #bfd7ca; --el-color-primary-light-8: #dceae2; --el-color-primary-light-9: var(--care-50); --el-color-primary-dark-2: var(--care-800);
   --el-text-color-primary: var(--ink-950); --el-text-color-regular: var(--ink-700); --el-text-color-secondary: var(--ink-500);
@@ -335,23 +336,12 @@ a:focus-visible,
   min-width: 0;
 }
 
-/* Embedded analytics pages already sit inside a panel; remove the second frame. */
-.health-analysis-manager > .main-content > .page-inner > .content-panel .module-page .page-inner {
-  padding: 0 !important;
-}
-.health-analysis-manager > .main-content > .page-inner > .content-panel .module-page .content-panel {
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
 /* ---------- firstpage and familypage ---------- */
 .dashboard,
 .family-page {
-  max-width: 1440px !important;
+  max-width: var(--app-content-max);
   margin: 0 auto;
-  padding: 30px 32px 48px !important;
+  padding: 24px var(--workspace-gutter) 40px !important;
 }
 
 .dashboard .dash-top,
@@ -522,7 +512,7 @@ a:focus-visible,
 /* pagecollectusesystemonekeepwhite, scrollhandovergivepagethis body, avoidtwolayerscrollitems.  */
 .care-workspace .module-page, .care-workspace .dialysis-manager { height: auto !important; min-height: 0 !important; }
 .care-workspace .module-page > .main-content, .care-workspace .dialysis-manager > .main-content { overflow: visible; min-width: 0; padding: 0 !important; }
-.care-workspace .page-inner { max-width: var(--app-content-max); padding: 28px 32px 40px !important; margin: 0 auto; }
+.care-workspace .page-inner { max-width: var(--app-content-max); padding: 24px var(--workspace-gutter) 40px !important; margin: 0 auto; }
 .care-workspace .page-header { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 0 8px !important; }
 .care-workspace .page-header h1 { font-size: 25px !important; font-weight: 650 !important; color: var(--ink-950) !important; }
 .care-workspace .page-header::before, .care-workspace .page-header::after { display: none; }

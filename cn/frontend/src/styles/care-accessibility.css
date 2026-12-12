@@ -1,5 +1,5 @@
 body.care-senior { font-size: 19px; }
-body.care-senior .care-center { max-width: 1450px; }
+body.care-senior .care-workspace { --workspace-scroll-offset: 12px; --workspace-tab-font-size: 18px; }
 body.care-senior .care-center p, body.care-senior .care-center strong, body.care-senior .el-form-item__label { font-size: 20px; line-height: 1.7; }
 body.care-senior .care-center small { font-size: 17px; }
 body.care-senior .el-button, body.care-senior .care-center .el-button { min-height: 48px; font-size: 18px; padding: 12px 18px; }

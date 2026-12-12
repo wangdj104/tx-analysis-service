@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="并发症跟踪" description="记录透析并发症事件，跟踪发生趋势和严重程度。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="并发症跟踪" description="记录透析并发症事件，跟踪发生趋势和严重程度。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
           <template #actions>
             <div class="right">

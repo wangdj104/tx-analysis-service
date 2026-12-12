@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as stockApi from '@/api/stockWorkflow';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const unwrap = response => { if (response?.code && response.code !== 200) throw Object.assign(new Error('REQUEST_REJECTED'), { status: response.code, data: response.data }); return response && Object.hasOwn(response, 'data') ? response.data : response; };
@@ -97,7 +97,7 @@ export function useStockWorkflow(patientRef, deps = {}) {
       if (deliveryRequest === request) { deliveryRequest = null; if (state.deliveryPhase === 'submitting') state.deliveryPhase = 'idle'; }
     }
   }
-  const onIdentity = () => clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
+  const onIdentity = event => { if (isSessionContextEvent(event)) clear(); }; for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
   const stop = watch(patientRef, clear, { flush: 'sync' });
   function dispose() { disposed = true; stop(); clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.removeEventListener?.(event, onIdentity); }
   if (getCurrentScope()) onScopeDispose(dispose);

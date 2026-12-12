@@ -10,7 +10,7 @@
     <el-main v-if="!focusedMode" class="main-content">
       <div class="page-inner">
         <WorkspacePageHeader  :title="pageTitle" :description="pageSubtitle" eyebrow="Personal care · Records">
-          <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
+          <p class="record-patient-context">Record ID <strong>{{ displayedPatientId || 'Select a patient' }}</strong></p>
           <template #actions>
             <img
               class="record-heading-art"
@@ -269,6 +269,7 @@
               <el-form-item label="Test item">
                 <el-select
                   v-model="trendForm.itemName"
+                  :disabled="!trendForm.patientId"
                   filterable
                   clearable
                   allow-create
@@ -285,7 +286,7 @@
                 </el-select>
               </el-form-item>
               <el-form-item>
-                <el-button type="primary" :loading="trendLoading" @click="loadTrend">
+                <el-button type="primary" :loading="trendLoading" :disabled="!canQueryTrend" @click="loadTrend">
                   <el-icon><Search /></el-icon>View trend
                 </el-button>
               </el-form-item>
@@ -294,7 +295,7 @@
           <div class="trend-query-state" aria-live="polite">
             <p v-if="trendQuery">Query: {{ patientIdentity(trendQuery.patientId, trendQuery.patientName) }} · {{ trendQuery.itemName }}</p>
             <p v-if="trendLoading" role="status">Loading this test item’s history…</p>
-            <p v-else-if="trendStatus === 'idle'">Not queried yet. Select a patient and test item, then view the trend.</p>
+            <p v-else-if="trendStatus === 'idle'" role="status">{{ trendHint }}</p>
             <p v-else-if="trendStatus === 'empty'">No historical records for this patient and test item.</p>
             <div v-else-if="trendStatus === 'error'" role="alert"><p>{{ trendError }}</p><el-button data-testid="retry-trend" :loading="trendLoading" @click="loadTrend">Retry query</el-button></div>
             <p v-if="trendData.length && trendResultQuery">Displayed result: {{ patientIdentity(trendResultQuery.patientId, trendResultQuery.patientName) }} · {{ trendResultQuery.itemName }}</p>
@@ -348,8 +349,8 @@
               <el-input v-model="filterForm.itemName" placeholder="Search by test item name" clearable />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="loadRecords">
-                <el-icon><Search /></el-icon>query
+              <el-button type="primary" :loading="loading" @click="queryRecords">
+                <el-icon v-if="!loading"><Search /></el-icon>Search
               </el-button>
             </el-form-item>
             <el-form-item><el-checkbox v-model="filterForm.includeInvalidated" :disabled="correctionViewState.locked || correctionViewState.dirty">{{ correctionCopy.includeInvalidated }}</el-checkbox></el-form-item>
@@ -996,6 +997,13 @@ const trendForm = reactive({
   patientName: '',
   itemName: ''
 });
+const displayedPatientId = computed(() => activeMenu.value === 'trend' ? trendForm.patientId : currentPatientId.value);
+const canQueryTrend = computed(() => !!trendForm.patientId && !!trendForm.itemName?.trim());
+const trendHint = computed(() => {
+  if (!trendForm.patientId) return 'Select a patient to see available test items.';
+  if (!canQueryTrend.value) return 'Select or enter a test item.';
+  return 'Click “View trend” to see the history of this test item.';
+});
 const trendData = ref([]);
 const trendLoading = ref(false);
 const trendStatus = ref('idle'), trendError = ref(''), trendQuery = ref(null), trendResultQuery = ref(null);
@@ -1065,6 +1073,12 @@ watch(currentPatientId, invalidateMedicalContext, { flush: 'sync' });
 watch(() => route.fullPath, invalidateMedicalContext, { flush: 'sync' });
 watch(permissionMenus, invalidateMedicalContext, { deep: true, flush: 'sync' });
 watch(() => [trendForm.patientId, trendForm.patientName, trendForm.itemName], invalidateTrend, { flush: 'sync' });
+watch(() => trendForm.patientId, () => {
+  // 患者变化后不沿用上一个人的项目及趋势，原请求也不能回填候选项。
+  trendForm.patientName = '';
+  trendForm.itemName = '';
+  invalidateItemNames();
+}, { flush: 'sync' });
 watch(() => [filterForm.patientId, filterForm.patientName, filterForm.recordType, filterForm.timeValue, filterForm.itemName], () => {
   invalidateRecords(); clearMedicalDetail();
 }, { flush: 'sync' });
@@ -1413,7 +1427,7 @@ watch(focusedMode, () => {
 }, { flush: 'sync' });
 watch(() => route.fullPath, () => {
   if (!focusedMode.value && route.fullPath?.split('?')[0] === '/medical-record') {
-    loadItemNames(); loadPatientList();
+    loadPatientList();
     if (['list', 'abnormal'].includes(activeMenu.value)) loadRecords();
   }
 });
@@ -1431,6 +1445,10 @@ function dedupeRecognizedItemsLocal() {
 }
 
 onUnmounted(() => { medicalReadDisposed = true; invalidateMedicalReads(); });
+function queryRecords() {
+  // 筛选变化会同步取消旧查询。仅拦截当前条件的重复点击，保存后仍直接刷新列表。
+  if (!loading.value) return loadRecords();
+}
 async function loadRecords() {
   if (focusedMode.value || medicalReadDisposed) return;
   invalidateRecords();
@@ -1458,11 +1476,9 @@ function failTrend(error) {
 async function loadTrend() {
   if (focusedMode.value || medicalReadDisposed) return;
   invalidateTrend();
-  const patient = patientList.value.find(p => p.id === trendForm.patientId);
-  trendForm.patientName = patient?.patientName || '';
-  if (!trendForm.patientId || !trendForm.itemName) {
-    ElMessage.warning("Select a patient and a test item"); return;
-  }
+  if (!canQueryTrend.value) return;
+  trendForm.patientName = knownPatientName(trendForm.patientId);
+  trendForm.itemName = trendForm.itemName.trim();
   const request = trendRequest, owner = captureMedicalReadOwner(), params = { ...trendForm };
   const controller = new AbortController(); trendController = controller;
   const isCurrent = () => request === trendRequest && trendController === controller && !controller.signal.aborted
@@ -1482,10 +1498,11 @@ async function loadTrend() {
 async function loadItemNames() {
   if (focusedMode.value || medicalReadDisposed) return;
   invalidateItemNames();
-  const request = itemNamesRequest, owner = captureMedicalReadOwner(), patientId = currentPatientId.value;
+  if (activeMenu.value !== 'trend' || !trendForm.patientId) return;
+  const request = itemNamesRequest, owner = captureMedicalReadOwner(), patientId = trendForm.patientId;
   const controller = new AbortController(); itemNamesController = controller;
   const isCurrent = () => request === itemNamesRequest && itemNamesController === controller && !controller.signal.aborted
-    && ownsMedicalRead(owner) && !focusedMode.value && patientId === currentPatientId.value;
+    && ownsMedicalRead(owner) && !focusedMode.value && patientId === trendForm.patientId;
   if (!owner.auth.token) return;
   try {
     const res = await api.getAllItemNames(patientId, { expectedAuth: owner.auth, signal: controller.signal });
@@ -2096,8 +2113,7 @@ function handlePaste(e) {
 onMounted(() => {
   window.addEventListener('paste', handlePaste);
   loadPatientList();
-  loadRecords();
-  loadItemNames();
+  if (['list', 'abnormal'].includes(activeMenu.value)) loadRecords();
 });
 
 onUnmounted(() => {
@@ -2118,10 +2134,12 @@ watch(currentPatientId, (newVal, oldVal) => {
   if (newVal !== oldVal) {
     uploadDialogVisible.value = false;
     resetUploadState(newVal);
-    loadItemNames();
+    // 顶栏首次异步选中和以后切换患者都同步到趋势表单，保留页内单独切换患者的能力。
+    trendForm.patientId = newVal;
     loadPatientList();
   }
 }, { flush: 'sync' });
+watch([currentPatientId, () => trendForm.patientId, () => route.fullPath], loadItemNames, { immediate: true });
 </script>
 
 <style scoped src="@/styles/module-layout.css"></style>

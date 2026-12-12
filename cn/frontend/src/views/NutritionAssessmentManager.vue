@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="营养评估" description="评估透析患者营养状态，跟踪 SGA 评分和生化指标变化趋势。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="营养评估" description="评估透析患者营养状态，跟踪 SGA 评分和生化指标变化趋势。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
           <template #actions>
             <div class="right">

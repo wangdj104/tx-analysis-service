@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as appointmentApi from '@/api/visitFollowUp';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const unwrap = response => { if (response?.code && response.code !== 200) throw Object.assign(new Error('REQUEST_REJECTED'), { status: response.code, data: response.data }); return response && Object.hasOwn(response, 'data') ? response.data : response; };
@@ -14,7 +14,7 @@ export function useVisitDisposition(patientRef, deps = {}) {
   const captureAuth = deps.captureAuth || (() => ({ ...captureAuthSession(), actorId: localStorage.getItem('userId') }));
   const isAuthCurrent = deps.isAuthCurrent || (value => isAuthSessionCurrent(value) && value.actorId === localStorage.getItem('userId'));
   const newKey = deps.newKey || (() => globalThis.crypto.randomUUID());
-  const initial = () => ({ capabilities: null, capabilityPhase: 'idle', candidatePhase: 'idle', originPhase: 'idle', eventPhase: 'idle', detail: null, items: [], nextCursor: null, events: [], eventCursor: null, candidates: [], candidateCursor: null, target: null, operation: null, draft: null, submitted: null, receipt: null, phase: 'idle', readPhase: 'idle', error: null, compared: false });
+  const initial = () => ({ capabilities: null, capabilityPhase: 'idle', candidatePhase: 'idle', originPhase: 'idle', eventPhase: 'idle', detail: null, items: [], pageCursor: null, nextCursor: null, events: [], eventCursor: null, candidates: [], candidateCursor: null, target: null, operation: null, draft: null, submitted: null, receipt: null, phase: 'idle', readPhase: 'idle', error: null, compared: false });
   const state = reactive(initial()), controllers = new Map();
   let disposed = false, selected = null, commandAuth = null, session = create();
   function create() { return createHouseholdCommandSession({ patient, captureAuth, isAuthCurrent, events: host, newKey }); }
@@ -38,7 +38,7 @@ export function useVisitDisposition(patientRef, deps = {}) {
     state.items = []; state.readPhase = 'loading';
     return read('list', options => api.visits({ patientId: patient(), limit: 25, ...(cursor ? { cursor } : {}) }, options), data => {
       if (!Array.isArray(data.items) || data.items.length > 25 || data.items.some(item => Number(item.patientId) !== patient() || item.sourceKind !== 'VISIT_RECORD' || !validId(item.sourceId))) throw Error('PATIENT_MISMATCH');
-      state.items = data.items; state.nextCursor = data.nextCursor; state.readPhase = 'ready';
+      state.items = data.items; state.pageCursor = cursor; state.nextCursor = data.nextCursor; state.readPhase = 'ready';
     }).then(result => { if (result.phase === 'unavailable') state.readPhase = 'unavailable'; return result; });
   }
   async function open(kind, id, preserve = false) {
@@ -114,9 +114,11 @@ export function useVisitDisposition(patientRef, deps = {}) {
   function loadEvents(next = false) { const detail = state.detail, cursor = next ? state.eventCursor : null; if (!detail?.sourceId || next && !cursor) return Promise.resolve({ phase: 'unavailable' }); state.events=[];state.eventPhase='loading';return read('events', options => api.events(patient(), detail.sourceKind, detail.sourceId, { limit: 25, ...(cursor ? { cursor } : {}) }, options), data => { state.events = data.items; state.eventCursor = data.nextCursor; state.eventPhase='ready'; }).then(result=>{if(result.phase==='unavailable')state.eventPhase='unavailable';return result;}); }
   function cancelDraft() { if (locked()) return false; session.reset(); state.draft = null; state.operation = null; state.submitted = null; state.phase = 'idle'; state.compared = false; state.target = null; if (selected === 'VISIT_RECORD:new') { selected = null; state.detail = null; } return true; }
   function locked() { return ['unknown', 'submitting'].includes(state.phase); }
-  const listeners = ['auth-session-cleared', 'auth-session-changed', 'storage', 'patient-changed']; for (const name of listeners) host?.addEventListener?.(name, clear);
+  const listeners = ['auth-session-cleared', 'auth-session-changed', 'storage', 'patient-changed'];
+  const onIdentity = event => { if (isSessionContextEvent(event)) clear(); };
+  for (const name of listeners) host?.addEventListener?.(name, onIdentity);
   const stop = watch(patient, clear, { flush: 'sync' });
-  function dispose() { disposed = true; stop?.(); clear(); for (const name of listeners) host?.removeEventListener?.(name, clear); }
+  function dispose() { disposed = true; stop?.(); clear(); for (const name of listeners) host?.removeEventListener?.(name, onIdentity); }
   if (getCurrentScope()) onScopeDispose(dispose);
   return { state, loadCapabilities, loadPage, open, reloadSelected, hasSelection: () => !!selected, begin, beginCreate, submit, retry, compare, editAfterComparison, loadCandidates, selectOrigin, loadEvents, cancelDraft, locked, clear, dispose };
 }

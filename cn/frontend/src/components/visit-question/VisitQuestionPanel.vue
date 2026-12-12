@@ -1,20 +1,101 @@
 <template>
-  <section class="vq" aria-labelledby="vq-heading">
-    <header><h2 id="vq-heading">{{ t('title') }}</h2><p>{{ t('intro') }}</p><p>{{ t('patient') }}: {{ patientName || patientId || '—' }} <span v-if="patientName">#{{ patientId }}</span></p><p>{{ t('context') }}: {{ flow.state.selectedContext ? `${t(flow.state.selectedContext.type)} #${flow.state.selectedContext.id} · ${flow.state.selectedContext.date || ''} · ${t(flow.state.selectedContext.status)}` : t('none') }}</p></header>
-    <p v-if="locator?.invalid" role="alert">{{ t('invalidLink') }}</p><p v-else-if="!patientId">{{ t('noPatient') }}</p>
-    <section v-else-if="patientMismatch" role="alert" class="vq-notice"><p>{{ t('patientLinkMismatch') }}</p><button type="button" @click="returnToCurrentPatient">{{ t('returnToCurrentPatient') }}</button></section>
+  <section class="vq vq-panel" aria-labelledby="vq-heading">
+    <header class="vq-head">
+      <div>
+        <h2 id="vq-heading">{{ t('title') }}</h2>
+        <p v-if="patientId" class="vq-patient">{{ t('patient') }} · {{ patientName }} #{{ patientId }}</p>
+      </div>
+      <div v-if="showContent && !locator?.invalid && !patientMismatch && patientId" class="vq-actions">
+        <button v-if="canTrack && flow.allowed('CREATE')" type="button" class="vq-primary" :disabled="flow.locked()" @click="flow.begin('CREATE')">{{ t('new') }}</button>
+        <button type="button" :class="{ 'vq-primary': !canTrack }" :disabled="flow.locked()" @click="ordinary()">{{ t('manual') }}</button>
+        <button v-if="ready" type="button" :disabled="flow.locked() || busy" @click="initialize">{{ t('refresh') }}</button>
+      </div>
+    </header>
+    <p v-if="locator?.invalid" role="alert">{{ t('invalidLink') }}</p>
+    <p v-else-if="!patientId">{{ t('noPatient') }}</p>
+    <section v-else-if="patientMismatch" role="alert" class="vq-notice">
+      <p>{{ t('patientLinkMismatch') }}</p>
+      <button type="button" @click="returnToCurrentPatient">{{ t('returnToCurrentPatient') }}</button>
+    </section>
     <template v-else>
-      <p role="status" aria-live="polite">{{ t(flow.state.availability) }}</p>
-      <div class="vq-actions"><button type="button" @click="initialize">{{ t('refresh') }}</button><button v-if="flow.allowed('CREATE')" type="button" :disabled="flow.locked()" @click="flow.begin('CREATE')">{{ t('new') }}</button><button v-if="['READY','DISABLED','ABSENT'].includes(flow.state.availability)" type="button" :disabled="flow.locked()" @click="ordinary()">{{ t('manual') }}</button></div>
-      <p v-if="flow.state.availability==='READY' && !flow.state.capabilities?.write">{{ t('readOnly') }}</p>
-      <p v-if="flow.state.error" role="alert">{{ t(flow.state.error==='QUESTION_LIMIT'?'limit':flow.state.error==='QUESTION_CONTEXT_CHANGED'?'conflict':'unavailable') }}</p>
-      <p v-if="flow.state.commandPhase==='saved'" role="status" aria-live="polite">{{ t('saved') }}</p>
-      <details v-if="flow.state.availability==='READY'" class="vq-card"><summary>{{ t('context') }}</summary><p>{{ t('contextHelp') }}</p><label>{{ t('context') }}<select v-model="contextType" @change="flow.loadContexts(contextType)"><option v-for="type in contextTypes" :key="type" :value="type">{{ t(type) }}</option></select></label><button type="button" class="vq-context-action vq-context-refresh" @click="flow.loadContexts(contextType)">{{ t('refresh') }}</button><button type="button" class="vq-context-action" @click="selectVisit(null)">{{ t('none') }}</button><p v-if="flow.state.contextOptions.phase==='loading'">{{ t('loading') }}</p><p v-if="flow.state.contextOptions.phase==='unavailable'" role="alert">{{ t('unavailable') }}</p><p v-if="flow.state.contextOptions.fromDate">{{flow.state.contextOptions.fromDate}} / {{flow.state.contextOptions.toDate}}</p><article v-for="context in flow.state.contextOptions.items" :key="`${context.type}:${context.id}`" class="vq-card"><p>{{ t(context.type) }} #{{ context.id }} · {{ context.date }} · {{ t(context.status) }}</p><button type="button" @click="selectVisit(context.type,context.id)">{{ t('selectContext') }}</button></article><button v-if="flow.state.contextOptions.hasMore" type="button" @click="flow.loadContexts(contextType,true)">{{ t('more') }}</button></details>
-      <p v-if="flow.state.contextPhase==='unavailable'" role="alert">{{ t('conflict') }}</p>
-      <p v-if="flow.state.detailPhase==='loading'" role="status">{{ t('loading') }}</p><p v-if="flow.state.detailPhase==='unavailable'" role="alert">{{ t('unavailable') }}</p>
-      <VisitQuestionDetail :flow="flow" @ordinary="ordinary" @close="flow.closeDetail" :can-handover="canHandover" @handover="$emit('handover',$event)" />
-      <p>{{ t('legacyCaution') }}</p>
-      <section v-for="lane in ['active','closed','legacy']" :key="lane" class="vq-section" :aria-label="t(lane)"><h3>{{ t(lane) }}</h3><template v-if="flow.state[lane].phase==='loaded'"><p v-if="!flow.state[lane].items.length">{{ t('empty') }}</p><article v-for="q in flow.state[lane].items" :key="q.questionId" class="vq-card"><h4>{{ q.title }}</h4><p class="vq-status">{{ q.managed ? t(q.state) : `${t('legacyMark')}: ${q.legacyMark}` }}</p><p>{{ q.description }}</p><p>{{ t('preview') }} · {{ t(q.answerOrigin || 'LEGACY_UNVERIFIED') }}</p><p v-if="q.recordedAnswer">{{ q.recordedAnswer }}</p><p v-if="q.answerRecorderId">{{ t('recorder') }}: {{ person(q.answerRecorderId) }} · {{ q.answerRecordedAt }}</p><p v-if="q.professionalAnswerAvailable">{{ t('professional') }}: {{ t('view') }}</p><p>{{ t('followUp') }}: {{ q.followUp || t('noNext') }}</p><p>{{ t('responsible') }}: {{ q.responsibleUserId == null ? t('unassigned') : person(q.responsibleUserId,true) }} · {{ t('dueDate') }}: {{ q.followUpDueDate || '—' }}</p><button type="button" :disabled="flow.locked()" @click="flow.open(q.questionId,!q.managed)">{{ t('view') }}</button></article><div class="vq-actions"><button v-if="flow.state[lane].hasMore" type="button" @click="flow.loadPage(lane,true)">{{ t('more') }}</button><button type="button" @click="flow.loadPage(lane)">{{ t('first') }}</button></div></template><p v-else role="status">{{ t(flow.state[lane].phase==='idle'?'unavailable':flow.state[lane].phase) }}</p></section>
+      <p v-if="availability === 'loading'" role="status">{{ t('loading') }}</p>
+      <p v-else-if="availability === 'denied' || availability === 'INCOMPATIBLE'" role="alert" class="vq-notice">{{ t(availability) }}</p>
+      <div v-else-if="availability === 'unavailable'" class="vq-inline-error" role="alert">
+        <span>{{ t('unavailable') }}</span>
+        <button type="button" :disabled="flow.locked()" @click="initialize">{{ t('retryLoad') }}</button>
+      </div>
+      <template v-else-if="showContent">
+        <div v-if="!ready" class="vq-info" role="status">
+          <p>{{ t(availability) }}</p>
+          <p v-if="locator?.contextType || locator?.questionId">{{ t('linkedUnavailable') }}</p>
+        </div>
+        <template v-else>
+          <p class="vq-intro">{{ t('intro') }} <span v-if="!flow.state.capabilities?.write">{{ t('readOnly') }}</span></p>
+          <details class="vq-filter">
+            <summary>{{ t('context') }} · {{ selectedVisit }}</summary>
+            <p>{{ t('contextHelp') }}</p>
+            <div class="vq-filter-controls">
+              <label>{{ t('context') }}
+                <select v-model="contextType" :disabled="flow.locked()" @change="flow.loadContexts(contextType)">
+                  <option v-for="type in contextTypes" :key="type" :value="type">{{ t(type) }}</option>
+                </select>
+              </label>
+              <button type="button" :disabled="flow.locked() || flow.state.contextOptions.phase === 'loading'" @click="flow.loadContexts(contextType)">{{ t('loadContexts') }}</button>
+              <button v-if="flow.state.selectedContext" type="button" :disabled="flow.locked()" @click="selectVisit(null)">{{ t('clearFilter') }}</button>
+            </div>
+            <p v-if="flow.state.contextOptions.phase === 'loading'" role="status">{{ t('loading') }}</p>
+            <p v-else-if="flow.state.contextOptions.phase === 'unavailable'" role="alert">{{ t('unavailable') }}</p>
+            <template v-else-if="flow.state.contextOptions.phase === 'loaded'">
+              <p v-if="flow.state.contextOptions.fromDate">{{ flow.state.contextOptions.fromDate }} – {{ flow.state.contextOptions.toDate }}</p>
+              <p v-if="!flow.state.contextOptions.items.length" class="vq-empty">{{ t('empty') }}</p>
+              <article v-for="context in flow.state.contextOptions.items" :key="context.type + ':' + context.id" class="vq-visit">
+                <span>{{ t(context.type) }} #{{ context.id }} · {{ context.date }} · {{ t(context.status) }}</span>
+                <button type="button" :disabled="flow.locked()" @click="selectVisit(context.type,context.id)">{{ t('selectContext') }}</button>
+              </article>
+              <button v-if="flow.state.contextOptions.hasMore" type="button" @click="flow.loadContexts(contextType,true)">{{ t('more') }}</button>
+            </template>
+          </details>
+          <p v-if="flow.state.contextPhase === 'loading'" role="status">{{ t('loading') }}</p>
+          <div v-else-if="flow.state.contextPhase === 'unavailable'" class="vq-inline-error" role="alert">
+            <span>{{ t('contextUnavailable') }}</span>
+            <button type="button" @click="selectVisit(null)">{{ t('clearFilter') }}</button>
+          </div>
+        </template>
+
+        <p v-if="flow.state.error && !flow.state.dialog" role="alert">{{ t(flow.state.error === 'QUESTION_LIMIT' ? 'limit' : flow.state.error === 'QUESTION_CONTEXT_CHANGED' ? 'conflict' : 'unavailable') }}</p>
+        <p v-if="flow.state.commandPhase === 'saved'" role="status">{{ t('saved') }}</p>
+        <p v-if="flow.state.detailPhase === 'loading'" role="status">{{ t('loading') }}</p>
+        <p v-else-if="flow.state.detailPhase === 'unavailable'" role="alert">{{ t('unavailable') }}</p>
+        <VisitQuestionDetail v-if="ready || !flow.state.detail?.managed" :flow="flow" @ordinary="ordinary" @close="flow.closeDetail" :can-handover="canHandover" @handover="$emit('handover',$event)" />
+
+        <section v-for="lane in visibleLanes" :key="lane" class="vq-section" :aria-label="t(lane)">
+          <h3>{{ t(lane) }}</h3>
+          <p v-if="lane === 'legacy' && ready && flow.state.selectedContext" class="vq-intro">{{ t('legacyCaution') }}</p>
+          <p v-if="flow.state[lane].phase === 'loading'" role="status">{{ t('loading') }}</p>
+          <div v-else-if="flow.state[lane].phase === 'unavailable'" class="vq-inline-error" role="alert">
+            <span>{{ t('unavailable') }}</span>
+            <button type="button" :disabled="flow.locked()" @click="flow.loadPage(lane)">{{ t('retryLoad') }}</button>
+          </div>
+          <template v-else-if="flow.state[lane].phase === 'loaded'">
+            <p v-if="!flow.state[lane].items.length" class="vq-empty">{{ t('empty') }}</p>
+            <article v-for="q in flow.state[lane].items" :key="q.questionId" class="vq-card vq-question">
+              <header><h4>{{ q.title }}</h4><span class="vq-status">{{ q.managed ? t(q.state) : t('legacyMark') + ' · ' + q.legacyMark }}</span></header>
+              <p v-if="q.description">{{ q.description }}</p>
+              <p class="vq-intro">{{ t('preview') }} · {{ t(q.answerOrigin || 'LEGACY_UNVERIFIED') }}</p>
+              <p v-if="q.recordedAnswer">{{ q.recordedAnswer }}</p>
+              <p v-if="q.answerRecorderId">{{ person(q.answerRecorderId) }} · {{ q.answerRecordedAt }}</p>
+              <p v-if="q.professionalAnswerAvailable">{{ t('professional') }}</p>
+              <p v-if="q.managed || q.followUp">{{ t('followUp') }} · {{ q.followUp || t('noNext') }}</p>
+              <p v-if="q.managed && (q.followUp || q.responsibleUserId || q.followUpDueDate)">{{ t('responsible') }} · {{ q.responsibleUserId == null ? t('unassigned') : person(q.responsibleUserId,true) }} · {{ t('dueDate') }} {{ q.followUpDueDate || '—' }}</p>
+              <button type="button" :disabled="flow.locked()" @click="flow.open(q.questionId,!q.managed)">{{ t('view') }}</button>
+            </article>
+            <div v-if="flow.state[lane].hasMore || flow.state[lane].paged" class="vq-actions">
+              <button v-if="flow.state[lane].paged" type="button" :disabled="flow.locked()" @click="flow.loadPage(lane)">{{ t('first') }}</button>
+              <button v-if="flow.state[lane].hasMore" type="button" :disabled="flow.locked()" @click="flow.loadPage(lane,true)">{{ t('more') }}</button>
+            </div>
+          </template>
+        </section>
+      </template>
     </template>
     <VisitQuestionActionDialog :flow="flow" />
     <section v-if="flow.state.navigationBlocked && !flow.state.dialog" role="alert"><p>{{ t('dirty') }}</p></section>
@@ -33,9 +114,19 @@ const emit = defineEmits(['ordinary','handover'])
 const contextType = ref('CARE_APPOINTMENT'), patient = computed(() => props.patientId), routeKey = computed(() => JSON.stringify(props.locator || null))
 const flow = useVisitQuestion(patient,{contextKey:routeKey}), router = useRouter()
 const currentPatientId = computed(() => questionId(props.patientId)), patientMismatch = computed(() => !!currentPatientId.value && !!props.locator?.patientId && Number(props.locator.patientId)!==currentPatientId.value)
+const availability = computed(() => flow.state.availability)
+const ready = computed(() => availability.value === 'READY')
+const showContent = computed(() => flow.visibleLanes().length > 0)
+const canTrack = computed(() => ready.value && (!props.locator?.contextType || flow.state.contextPhase === 'loaded'))
+const visibleLanes = computed(() => flow.visibleLanes().filter(lane => flow.state[lane].phase !== 'idle'))
+const busy = computed(() => flow.state.contextPhase === 'loading' || visibleLanes.value.some(lane => flow.state[lane].phase === 'loading'))
+const selectedVisit = computed(() => {
+  const visit = flow.state.selectedContext
+  return visit ? [t(visit.type) + ' #' + visit.id, visit.date, t(visit.status)].filter(Boolean).join(' · ') : t('none')
+})
 let generation = 0
 async function initialize() {
-  if (!flow.protectNavigation()) return
+  if (!flow.protectNavigation() || flow.locked()) return
   const run = ++generation
   if (!props.active || !props.patientId || props.locator?.invalid) return
   if (props.locator?.patientId && Number(props.locator.patientId)!==Number(props.patientId)) { flow.clear(); flow.state.error='QUESTION_IDENTITY_INVALID'; return }
@@ -45,6 +136,7 @@ async function initialize() {
 watch([patient,()=>props.active,routeKey],()=>{generation++;flow.clear();if(props.active)initialize()},{immediate:true,flush:'sync'})
 function ordinary(row) { if(!flow.protectNavigation())return;emit('ordinary',row || null) }
 function selectVisit(type, id) {
+  if (!flow.protectNavigation() || flow.locked()) return
   const target=type ? questionLink(props.patientId,type,id) : `/care?patientId=${props.patientId}&tab=questions`
   if(JSON.stringify(parseQuestionRoute(target))===routeKey.value)return initialize()
   flow.clear();return router.replace(target)
@@ -68,12 +160,40 @@ defineExpose({ flow, refresh:initialize, protectNavigation:flow.protectNavigatio
 </style>
 
 <style scoped>
-.vq-context-action {
-  vertical-align: top;
-  margin-block-end: 10px;
+.vq-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.vq-panel :is(h2, h3, h4, p) { margin: 0; }
+.vq-panel h2 { font-size: 1.2em; }
+.vq-panel h3 { font-size: 1.05em; }
+.vq-head, .vq-question header, .vq-visit, .vq-inline-error, .vq-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
 }
-.vq-context-refresh {
-  margin-inline-end: 10px;
-  max-width: calc(100% - 10px);
+.vq-head, .vq-question header, .vq-visit { justify-content: space-between; }
+.vq-head > div, .vq-question header > *, .vq-visit > * { min-width: 0; }
+.vq-head .vq-actions { margin: 0; }
+.vq-panel .vq-primary { color: var(--on-accent); background: var(--care-700); border-color: var(--care-700); }
+.vq-intro, .vq-patient, .vq-empty, .vq-filter p { color: var(--ink-500); }
+.vq-panel .vq-info, .vq-panel .vq-empty {
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--surface-subtle);
+}
+.vq-panel .vq-info { color: var(--info); background: var(--info-soft); }
+.vq-filter { min-width: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; }
+.vq-filter summary { display: list-item; text-align: start; padding: 10px 0; color: var(--care-700); font-weight: 650; }
+.vq-filter[open] { padding-bottom: 14px; }
+.vq-filter-controls { align-items: flex-end; margin: 10px 0; }
+.vq-filter-controls label { flex: 1 1 14rem; min-width: 0; margin: 0; }
+.vq-visit { border-top: 1px solid var(--line); padding: 10px 0; }
+.vq-inline-error { color: var(--danger); }
+.vq-panel .vq-section { margin: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.vq-panel .vq-question { margin: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.vq-question button { justify-self: start; }
+.vq-panel .vq-section .vq-actions { margin: 0; }
+@media (max-width: 600px) {
+  .vq-head, .vq-head .vq-actions, .vq-question button, .vq-filter-controls > * { width: 100%; }
+  .vq-panel { gap: 12px; }
 }
 </style>

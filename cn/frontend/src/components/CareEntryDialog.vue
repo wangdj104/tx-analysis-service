@@ -227,7 +227,8 @@ const vCareEntryLifecycle = {
 }
 watch(() => props.patientId, sessionCleared, { flush: 'sync' })
 
-watch([() => props.modelValue, () => props.row], ([open]) => {
+// 等本轮的类型和行数据全部更新后，再在渲染前初始化，避免沿用上次打开的表单。
+watch([() => props.modelValue, () => props.kind, () => props.row], ([open]) => {
   if (!open) { clearSensitive(); return }
   draftEpoch++; attempted.value = false; errors.value = {}; discardVisible.value = false; pendingClose = null
   Object.keys(form).forEach(k => delete form[k])
@@ -240,7 +241,7 @@ watch([() => props.modelValue, () => props.row], ([open]) => {
   if (props.kind === 'SYMPTOM' && !form.eventAt) form.eventAt = localDateKey() + ' ' + new Date().toTimeString().slice(0, 8)
   baseline = snapshot()
   if (managedQuestion.value) { managedFlow.clear(); loadManagedQuestion() }
-}, { immediate: true, flush: 'sync' })
+}, { immediate: true })
 
 async function attach(e) {
   const file = e.target.files?.[0]

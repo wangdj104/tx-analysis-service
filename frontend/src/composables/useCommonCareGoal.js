@@ -1,6 +1,6 @@
 import * as Vue from 'vue'
 import * as goalApi from '@/api/commonCareGoal'
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession'
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession'
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession'
 import { goalId, validateGoalDraft, goalBody, validGoalReceipt, completionReady } from '@/utils/commonCareGoal'
 
@@ -289,7 +289,7 @@ export function useCommonCareGoal(patientRef, deps = {}) {
   }
   function captureFocus() { return { patientId: patient(), auth: captureAuth(), epoch: viewEpoch } }
   function ownsFocus(ticket) { return !disposed && ticket?.epoch === viewEpoch && ticket.patientId === patient() && isAuthCurrent(ticket.auth) }
-  function identityChanged() { clear() }
+  function identityChanged(event) { if (isSessionContextEvent(event)) clear() }
   const identityEvents = ['auth-session-cleared', 'auth-session-changed', 'storage']
   for (const event of identityEvents) host?.addEventListener?.(event, identityChanged)
   const stop = watch(() => unref(patientRef), clear, { flush: 'sync' })

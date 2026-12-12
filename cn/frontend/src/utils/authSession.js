@@ -3,6 +3,11 @@ export const AUTH_STORAGE_KEYS = ['token', 'userId', 'username', 'realName'];
 const SESSION_CACHE_KEYS = ['userMenus', 'userMenuNames', 'userRoleCodes', 'permissionSession', 'currentPatientId'];
 let sessionRevision = 0;
 
+// 清空存储、账号、授权或患者变化时丢弃旧上下文，其他标签修改外观和显示偏好不影响当前编辑。
+export function isSessionContextEvent(event) {
+  return event?.key == null || AUTH_STORAGE_KEYS.includes(event.key) || SESSION_CACHE_KEYS.includes(event.key);
+}
+
 export function clearPermissionCache() {
   ['userMenus', 'userMenuNames', 'userRoleCodes', 'permissionSession'].forEach(key => localStorage.removeItem(key));
 }

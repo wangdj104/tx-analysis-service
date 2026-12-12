@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="血压规律分析" description="分析血压变异性，以及同次透析的体重增长与收缩压之间的相关性。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="血压规律分析" description="分析血压变异性，以及同次透析的体重增长与收缩压之间的相关性。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
         </WorkspacePageHeader>
 

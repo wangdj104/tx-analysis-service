@@ -1,11 +1,13 @@
 <template>
-  <main class="clinical-workbench" v-loading="loading">
+  <main class="clinical-workbench" :aria-busy="loading">
     <WorkspacePageHeader title="Clinical Workbench" description="One place for actionable alerts, data verification, medication safety, dialysis quality, emergency handoff, and controlled imports." eyebrow="CLINICAL SAFETY & COORDINATION">
-      <template #actions><el-button :disabled="!patientId" @click="load"><el-icon><Refresh /></el-icon>Refresh</el-button></template>
+      <template v-if="patientId" #actions><el-button :loading="loading" :disabled="importBusy || submitting || !!draftTarget || !!medicalReviewTarget" @click="load"><el-icon><Refresh /></el-icon>Refresh</el-button></template>
     </WorkspacePageHeader>
 
     <el-alert v-if="!patientId" title="Select a family member in the top bar to open the workbench." type="warning" :closable="false" show-icon />
-    <p v-else-if="overviewState !== 'ready'" role="status" class="workbench-state">{{ overviewState === 'error' ? 'Workbench information is unavailable. Refresh to try again.' : loading ? 'Loading workbench…' : 'Refresh to load workbench information.' }}</p>
+    <p v-else-if="overviewState === 'denied'" class="workbench-state" role="alert">You do not have access to this member’s clinical workbench. Check your access or select another member.</p>
+    <p v-else-if="overviewState === 'error'" class="workbench-state" role="alert">Workbench information is unavailable. Refresh to try again.</p>
+    <p v-else-if="overviewState !== 'ready'" role="status" class="workbench-state">{{ loading ? 'Loading workbench…' : 'Refresh to load workbench information.' }}</p>
     <template v-else>
       <section class="metric-grid" aria-label="Workbench summary">
         <article><span>Needs attention</span><strong>{{ countValue(overview.attention?.total) }}</strong><small>{{ countValue(overview.attention?.critical) }} critical</small></article>
@@ -25,7 +27,7 @@
               <article v-for="(item, index) in overview.attention.items" :key="`${item.type}-${item.sourceId}-${index}`" class="issue-row">
                 <div class="issue-marker" :class="`is-${(item.severity || 'info').toLowerCase()}`"></div>
                 <div class="issue-copy"><div><el-tag size="small" :type="tagType(item.severity)">{{ item.severity }}</el-tag><b>{{ item.title }}</b></div><p>{{ item.evidence || 'Evidence available in the source record' }}</p><small><span v-if="item.dueAt">Due {{formatDate(item.dueAt)}}</span><span v-if="Number.isFinite(item.slaMinutes)"> · SLA {{formatSla(item.slaMinutes)}}</span><span v-if="item.ownerId"> · owner #{{ item.ownerId }}</span></small><section v-if="item.type === 'ALERT'" class="alert-source-facts"><b>Recorded alert</b><p v-for="(line, lineIndex) in alertSourceLines(item)" :key="lineIndex">{{ line }}</p></section></div>
-                <div class="row-actions"><span>{{ item.recommendedAction }}</span><el-button type="primary" plain @click="openPath(item.path)">Open source</el-button></div>
+                <div class="row-actions"><span>{{ item.recommendedAction }}</span><el-button v-if="canOpenSource(item.path)" type="primary" plain @click="openPath(item.path)">Open source</el-button></div>
               </article>
             </div>
             <el-empty v-else description="No active items need attention." />
@@ -45,7 +47,7 @@
                 </section></div>
                 <div v-if="item.type === 'REVIEW'" class="button-cluster"><template v-if="reviewPresentation(item).legacyEntry"><el-button type="success" plain @click="reviewRecord(item, true)">Verify</el-button><el-button type="danger" plain @click="reviewRecord(item, false)">Reject</el-button></template><el-button v-else plain @click="reviewRecord(item)">View source</el-button></div>
                 <el-button v-else-if="item.type === 'AI_DRAFT'" type="primary" plain :disabled="!safeId(item.sourceId)" @click="reviewDraft(item)">Review draft</el-button>
-                <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId)" plain @click="openQualitySource(item)">Review source</el-button>
+                <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId) && canOpenSource(qualityPath(item))" plain @click="openQualitySource(item)">Review source</el-button>
               </article>
             </div>
             <el-empty v-else description="No issues returned for this view" />
@@ -153,6 +155,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useCurrentPatient } from '@/composables/useCurrentPatient'
 import { captureAuthSession, isAuthSessionCurrent, readPermissionCache, AUTH_STORAGE_KEYS } from '@/utils/authSession'
+import { canAccessWorkspace } from '@/utils/workspaceAccess'
 import { medicalReviewPresentation } from '@/utils/medicalReviewQualification'
 import { platformBranding } from '@/utils/platformBranding'
 import AutomationRunStatus from '@/components/AutomationRunStatus.vue'
@@ -216,13 +219,22 @@ async function load(){
   // Existing overview/dialysis wrappers do not forward auth/signal options.
   // These guards retire local state; they cannot cancel transport or global toasts.
   try {
-    const [res,dialysis]=await Promise.all([getClinicalWorkbenchOverview(owner.patientId),getDialysisQuality(owner.patientId,owner.days)])
+    // 概览已包含近 90 天的透析质量，只有其他时间范围需要单独读取。
+    const [res,range]=await Promise.all([getClinicalWorkbenchOverview(owner.patientId),
+      owner.days===90 ? null : getDialysisQuality(owner.patientId,owner.days)])
     if(epoch!==loadEpoch)return
     if(!ownsOverview(owner)){retireOverview();return}
-    if(res?.code!==200 || dialysis?.code!==200 || !validOverview(res.data,dialysis.data))throw new Error('Invalid workbench response')
-    overview.value={...res.data,dialysisQuality:dialysis.data}; overviewState.value='ready'; hydrateSchedule()
+    const dialysis = owner.days===90 ? res?.data?.dialysisQuality : range?.data
+    if(res?.code!==200 || owner.days!==90 && range?.code!==200 || dialysis?.rangeDays!==owner.days || !validOverview(res.data,dialysis))throw new Error('Invalid workbench response')
+    overview.value={...res.data,dialysisQuality:dialysis}; overviewState.value='ready'; hydrateSchedule()
     overviewAcknowledged.value=()=>{if(owner===overviewOwner && ownsOverview(owner) && overviewState.value==='ready')return load()}
-  } catch { if(epoch===loadEpoch){if(!ownsOverview(owner))retireOverview();else{overview.value={};retireMedicalReview();overviewState.value='error'}} }
+  } catch (error) {
+    if(epoch!==loadEpoch)return
+    if(!ownsOverview(owner)){retireOverview();return}
+    overview.value={};retireMedicalReview()
+    const status=Number(error?.response?.status || error?.status || error?.code)
+    overviewState.value=[401,403].includes(status)?'denied':'error'
+  }
   finally { if(epoch===loadEpoch){if(!ownsOverview(owner))retireOverview();else loading.value=false} }
 }
 function countValue(value){return Number.isSafeInteger(value) && value>=0 ? value : '—'}
@@ -266,8 +278,18 @@ function qualityType(type){ return ({REVIEW:'Legacy review',SOURCE_REVIEW:'SOURC
 function formatDate(value){ if(!value)return 'not set'; const date=new Date(value); return Number.isNaN(date.getTime())?String(value):date.toLocaleString('en-US') }
 function formatSla(minutes){ return minutes<60?`${minutes} min`:minutes<1440?`${minutes/60} h`:`${minutes/1440} d` }
 function metric(value,suffix=''){ return value==null?'—':`${value}${suffix}` }
-function openPath(path){ if(currentOverview() && path && overview.value.attention.items.some(item=>item.path===path))router.push(path) }
-function openQualitySource(item){ if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type==='REVIEW_AVAILABILITY' || !safeId(item.sourceId))return; router.push(item.sourceType==='dialysis'?'/dialysis':'/medical-record') }
+function canOpenSource(path){
+  if(typeof path!=='string'||!path.startsWith('/'))return false
+  const {menuPaths=[],roleCodes=[]}=readPermissionCache()||{}
+  return canAccessWorkspace(path,menuPaths,roleCodes)
+}
+function openPath(path){ if(currentOverview() && canOpenSource(path) && overview.value.attention.items.some(item=>item.path===path))router.push(path) }
+function qualityPath(item){return item.sourceType==='dialysis'?'/dialysis':'/medical-record'}
+function openQualitySource(item){
+  if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type==='REVIEW_AVAILABILITY' || !safeId(item.sourceId))return
+  const path=qualityPath(item)
+  if(canOpenSource(path))router.push(path)
+}
 function reviewRecord(item){
   retireMedicalReview()
   if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type!=='REVIEW' || item.sourceType!=='medical-record' || !safeId(item.sourceId) || !safeId(patientId.value))return
@@ -451,6 +473,16 @@ onMounted(()=>{ loadImportSample(); load() })
 </script>
 
 <style scoped>
+.clinical-workbench .metric-grid article,.clinical-workbench .quality-metrics article{padding:14px 16px;overflow-wrap:anywhere}
+.clinical-workbench .metric-grid strong,.clinical-workbench .quality-metrics strong{margin:4px 0;font-size:clamp(21px,2.1vw,26px)}
+.clinical-workbench .quality-metrics .small-value{font-size:16px}
+.clinical-workbench .section-heading h2{margin:0 0 5px}
+.clinical-workbench .schedule-form :deep(.el-checkbox-group){display:flex;flex-wrap:wrap;row-gap:6px}
+.clinical-workbench .button-cluster :deep(.el-button){margin-inline:0;max-width:100%;height:auto;white-space:normal;line-height:1.5}
+@media(min-width:400px) and (max-width:600px){
+  .clinical-workbench .metric-grid,.clinical-workbench .quality-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .clinical-workbench .metric-grid article,.clinical-workbench .quality-metrics article{padding:12px}
+}
 .clinical-workbench { min-width: 0; }
 .metric-grid article, .quality-metrics article { min-width: 0; }
 .clinical-workbench .metric-grid span, .clinical-workbench .quality-metrics span, .clinical-workbench .metric-grid small, .clinical-workbench .issue-copy small, .clinical-workbench .finding-card small, .clinical-workbench .row-actions span { font-size: 14px; line-height: 1.6; }

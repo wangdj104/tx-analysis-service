@@ -1,3 +1,5 @@
+import { isSessionContextEvent } from '@/utils/authSession';
+
 /** One in-memory immutable command envelope. Missing receipts never prove a timeout did not commit. */
 export function createHouseholdCommandSession({ patient, captureAuth, isAuthCurrent, events, newKey }) {
   let epoch = 0, navigation = 0, closed = false, disposed = false, envelope = null, owner = null, phase = 'idle', result = null;
@@ -7,7 +9,7 @@ export function createHouseholdCommandSession({ patient, captureAuth, isAuthCurr
   // captureAuth implementations may check only token/revision or their complete own snapshot.
   const authCurrent = value => !!value && isAuthCurrent(value.auth) && value.identity === identity && value.patientId === patientId() && value.epoch === epoch;
   const erase = () => { epoch++; lanes.clear(); envelope = null; owner = null; result = null; phase = 'idle'; inFlight = false; closed = false; };
-  const invalidate = () => erase();
+  const invalidate = event => { if (isSessionContextEvent(event)) erase(); };
   for (const type of ['auth-session-cleared', 'auth-session-changed', 'storage', 'patient-changed']) {
     events?.addEventListener?.(type, invalidate); listeners.push(type);
   }

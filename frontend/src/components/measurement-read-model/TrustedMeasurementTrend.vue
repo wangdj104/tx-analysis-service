@@ -5,14 +5,14 @@
   <p v-if="!patientId" role="status">{{t('choosePatient')}}</p>
   <template v-else>
    <p class="mr-patient"><strong>{{patientName || t('patient')}}</strong><small>{{t('patientId')}} #{{patientId}}</small></p>
-   <div class="mr-controls">
+   <div v-if="state.phase!=='disabled'" class="mr-controls">
     <label>{{t('source')}}<select v-model="sourceType" :disabled="sourceLocked" data-control="source"><option value="BP_SELF_MONITOR">{{t('BP_SELF_MONITOR')}}</option><option value="HEALTH_MEASUREMENT">{{t('HEALTH_MEASUREMENT')}}</option></select></label>
     <label>{{t('metric')}}<select v-model="metric" :disabled="sourceLocked" data-control="metric"><option v-for="key in availableMetrics" :key="key" :value="key">{{t(key)}}</option></select></label>
     <label>{{t('from')}}<input v-model="from" type="date" :disabled="sourceLocked" data-control="from" /></label>
     <label>{{t('to')}}<input v-model="to" type="date" :disabled="sourceLocked" data-control="to" /></label>
     <button type="button" :disabled="busy || sourceLocked" @click="model.refresh()">{{t('refresh')}}</button>
    </div>
-   <p class="mr-help">{{t('rangeHelp')}}</p>
+   <p v-if="state.phase!=='disabled'" class="mr-help">{{t('rangeHelp')}}</p>
    <p v-if="busy" role="status">{{t('loading')}}</p>
    <div v-else-if="state.phase==='disabled'" class="mr-notice" role="status">{{t('disabled')}}</div>
    <div v-else-if="state.phase!=='ready' && state.phase!=='idle'" class="mr-notice mr-error" role="alert"><p>{{t(state.phase)}}</p><button type="button" :disabled="sourceLocked" @click="model.refresh({keepPosition:true})">{{t('retry')}}</button></div>
@@ -39,7 +39,14 @@
      </div>
     </template>
    </template>
-   <div class="mr-controls"><button type="button" :disabled="busy || sourceLocked || !state.previous.length" @click="model.previous()">{{t('previous')}}</button><button type="button" :disabled="busy || sourceLocked || state.nextCursor==null" @click="model.next()">{{t('next')}}</button><router-link class="mr-link" :to="sourceType==='BP_SELF_MONITOR'?'/bp-self-monitor':'/care-journey'">{{t('rawRecords')}}</router-link></div>
+   <div class="mr-controls">
+    <button v-if="state.phase==='disabled'" type="button" :disabled="sourceLocked" @click="model.refresh()">{{t('refresh')}}</button>
+    <template v-else>
+     <button type="button" :disabled="busy || sourceLocked || !state.previous.length" @click="model.previous()">{{t('previous')}}</button>
+     <button type="button" :disabled="busy || sourceLocked || state.nextCursor==null" @click="model.next()">{{t('next')}}</button>
+    </template>
+    <router-link class="mr-link" :to="sourceType==='BP_SELF_MONITOR'?'/bp-self-monitor':'/care-journey'">{{t('rawRecords')}}</router-link>
+   </div>
   </template>
   <MeasurementSourceDialog ref="sourceDialog" :patient-id="patientId" :locator="locator" :context-key="state.generation" :source-context="sourceType" :opener="opener" :fallback="heading" @close="locator=null" @changed="sourceChanged" @access-denied="model.deny()" @locked="sourceLocked=$event" />
  </section>

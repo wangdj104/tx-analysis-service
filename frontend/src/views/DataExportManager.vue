@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Data Export" description="Export dialysis, blood pressure, nutrition, and other records as CSV files for analysis and archiving" eyebrow="Personal care · Records">
+        <WorkspacePageHeader title="Data Export" description="Export dialysis, blood pressure, nutrition, and other records as CSV files for analysis and archiving" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong> · {{ currentPatientName }}</p>
         </WorkspacePageHeader>
 

@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Blood Pressure Pattern Analysis" description="Review blood pressure variability and its relationship with weight gain" eyebrow="Personal care · Records">
+        <WorkspacePageHeader title="Blood Pressure Pattern Analysis" description="Review blood pressure variability and its relationship with weight gain" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
         </WorkspacePageHeader>
 

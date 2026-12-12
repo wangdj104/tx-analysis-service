@@ -1,15 +1,19 @@
 <template>
   <section v-if="active && patientId" class="visit-follow-up" :aria-label="t('title')">
     <header><h2 tabindex="-1">{{ t('title') }}</h2><span>{{ t('patient') }} #{{ patientId }}</span><button type="button" :disabled="flow.state.phase==='submitting'" @click="refresh">{{ t('refresh') }}</button></header>
-    <p v-if="flow.state.readPhase==='loading'" role="status">{{ t('loading') }}</p>
-    <p v-if="flow.state.readPhase==='unavailable' || flow.state.capabilityPhase==='unavailable'" role="alert">{{ t(flow.state.error) }}</p>
+    <p v-if="flow.state.capabilityPhase==='loading' || flow.state.readPhase==='loading'" role="status">{{ t('loading') }}</p>
+    <p v-else-if="flow.state.readPhase==='unavailable' || flow.state.capabilityPhase==='unavailable'" role="alert">{{ t(flow.state.error) }}</p>
+    <p v-else-if="!sourceId && flow.state.capabilities?.visits===false" role="status">{{ t(flow.state.capabilities.schemaStatus==='ABSENT' ? 'noVisitStorage' : 'noVisitAccess') }}</p>
     <p v-if="flow.state.capabilities?.legacyVisitsAllowed" role="status">{{ t('legacy') }}</p>
     <p v-if="flow.state.capabilities?.schemaStatus==='REMINDER_EXTENSION_REQUIRED'" role="status">{{ t('REMINDER_EXTENSION_REQUIRED') }}</p>
     <button v-if="flow.state.capabilities?.allowedCommands?.includes('CREATE_VISIT')" type="button" :disabled="flow.locked() || !!draft" @click="beginCreate">{{ t('create') }}</button>
-    <template v-if="!sourceId">
+    <template v-if="!sourceId && flow.state.capabilities?.visits && flow.state.capabilityPhase==='ready'">
       <p v-if="flow.state.readPhase==='ready' && !flow.state.items.length">{{ t('empty') }}</p>
       <ul class="visit-cards"><li v-for="row in flow.state.items" :key="row.sourceId"><p>#{{ row.sourceId }} · {{ wall(row.visitedWall) }}</p><p>{{ t(row.nativeStatus) }} · {{ t(row.currentDisposition) }}</p><button type="button" :disabled="flow.locked() || !!draft" @click="open(row.sourceId,$event)">{{ t('open') }}</button></li></ul>
-      <div class="visit-controls"><button type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(false)">{{ t('first') }}</button><button v-if="flow.state.nextCursor" type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(true)">{{ t('next') }}</button></div>
+      <div v-if="flow.state.readPhase==='ready' && (flow.state.pageCursor || flow.state.nextCursor)" class="visit-controls">
+        <button v-if="flow.state.pageCursor" type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(false)">{{ t('first') }}</button>
+        <button v-if="flow.state.nextCursor" type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(true)">{{ t('next') }}</button>
+      </div>
     </template>
     <!-- 已保存和未知原包独立于正文，读取503不能隐藏结果；撤权则由会话清空。 -->
     <p v-if="flow.state.phase==='succeeded'" ref="outcomeHeading" tabindex="-1" role="status">{{ t('saved') }} #{{ flow.state.receipt?.sourceId }} · v{{ flow.state.receipt?.version }}</p>
@@ -87,7 +91,14 @@ function restoreVisibleFocus(target){
 }
 const wall=value=>String(value||'—').replace('T',' ');
 const defaults=()=>({patientId:Number(props.patientId),actualWall:'',actualOffset:'',diagnosisSummary:'',treatmentSummary:'',followUpAdvice:'',followUpAt:'',originKind:'',originId:'',confirmOrigin:false,disposition:'',reason:'',links:[],confirm:false});
-async function refresh(){if(!props.active||!props.patientId)return;await flow.loadCapabilities();if(props.sourceId)await flow.open('VISIT_RECORD',props.sourceId,flow.locked());else if(flow.hasSelection())await flow.reloadSelected();else if(flow.state.capabilities?.visits)await flow.loadPage();}
+async function refresh(){
+  if(!props.active||!props.patientId)return;
+  const result=await flow.loadCapabilities();
+  if(result.phase!=='succeeded')return;
+  if(props.sourceId)return flow.open('VISIT_RECORD',props.sourceId,flow.locked());
+  if(flow.hasSelection())return flow.reloadSelected();
+  if(flow.state.capabilities?.visits)await flow.loadPage();
+}
 async function open(id,event){returnFocus=event?.currentTarget;await flow.open('VISIT_RECORD',id);await nextTick();detailHeading.value?.focus();}
 async function beginCreate(event){if(!flow.beginCreate(defaults()))return;returnFocus=event?.currentTarget;formError.value=null;await nextTick();formHeading.value?.focus();}
 // 行入口只带确切现代预约身份，不自动纳管、保存或用排程填实际时间。

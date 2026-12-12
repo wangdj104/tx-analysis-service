@@ -16,6 +16,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import static org.familyhealthcare.util.ExportLocalization.text;
@@ -35,10 +36,10 @@ import java.time.LocalDate;
 public class AiAnalysisServiceImpl implements AiAnalysisService {
     @Autowired private org.familyhealthcare.service.medicationexecution.MedicationTrackingGuard medicationTracking;
 
-    @Value("${deepseek.api.key}")
+    @Value("${deepseek.api.key:}")
     private String apiKey;
 
-    @Value("${deepseek.api.url}")
+    @Value("${deepseek.api.url:}")
     private String apiUrl;
 
     @Value("${deepseek.api.model:deepseek-chat}")
@@ -545,6 +546,10 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
     }
 
     private String callDeepSeek(String prompt, boolean structured) {
+        // 手动分析和自动任务共用此入口。配置不全时不会发出请求，任务可以明确记为失败。
+        if (!StringUtils.hasText(apiKey) || !StringUtils.hasText(apiUrl)) {
+            throw new AiAnalysisException(AiAnalysisException.Reason.CONFIGURATION_MISSING);
+        }
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);

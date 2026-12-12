@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Nutrition Assessment" description="Assess nutrition in dialysis patients and track SGA scores and biochemical trends" eyebrow="Personal care · Records">
+        <WorkspacePageHeader title="Nutrition Assessment" description="Assess nutrition in dialysis patients and track SGA scores and biochemical trends" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
           <template #actions>
             <div class="right">

@@ -2,7 +2,7 @@
   <el-container class="dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-      <WorkspacePageHeader v-show="activeMenu !== 'ai'" :title="pageTitle" :description="pageSubtitle" eyebrow="Personal care · Records">
+      <WorkspacePageHeader v-if="activeMenu !== 'ai'" :title="pageTitle" :description="pageSubtitle" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
           <template #actions>
             <div class="right">
@@ -239,7 +239,7 @@
       </div>
 
       <!-- AI analysis -->
-      <div v-show="activeMenu === 'ai'" v-loading="aiLoading" class="ai-page">
+      <div v-if="activeMenu === 'ai'" v-loading="aiLoading" class="ai-page" :aria-busy="aiLoading">
         <el-alert title="AI analysis supports health management and does not replace a clinician’s diagnosis or treatment plan. Contact your care team promptly if you feel unwell." type="warning" :closable="false" show-icon class="ai-disclaimer" />
         <header class="ai-hero">
           <div class="ai-hero-top">
@@ -248,8 +248,8 @@
                 <el-icon :size="26"><Cpu /></el-icon>
               </div>
               <div class="ai-hero-copy">
-                <h2 class="ai-hero-title">AI-assisted analysis</h2>
-                <p class="ai-hero-desc">DeepSeek-assisted interpretation of dialysis data for clinician review</p>
+                <h1 class="ai-hero-title">AI health analysis</h1>
+                <p class="ai-hero-desc">Starting an analysis sends the selected patient’s dialysis and related health data to DeepSeek for a draft report.</p>
               </div>
             </div>
             <div class="ai-hero-filters">
@@ -267,24 +267,26 @@
               <el-icon :size="14"><Calendar /></el-icon>
               {{ timeRangeLabel }}
             </span>
-            <span class="ai-model-badge">DeepSeek</span>
+            <span v-if="currentPatientId" class="ai-model-badge">Record #{{ currentPatientId }}</span>
           </div>
         </header>
 
-        <section class="ai-workspace">
+        <p v-if="!currentPatientId" role="status">Select a patient to start an analysis or view history.</p>
+        <p v-else-if="!hasAiAccess()" role="status">AI analysis is unavailable for this account.</p>
+        <section v-else class="ai-workspace">
           <div class="ai-toolbar">
             <div class="ai-toolbar-left">
               <span class="ai-toolbar-label">{{ showAiHistory ? 'Analysis history' : 'Analysis report' }}</span>
-              <span v-if="!showAiHistory && aiResult" class="ai-toolbar-hint">Report generated. Save it or run a new analysis.</span>
+              <span v-if="!showAiHistory && currentAiResult" class="ai-toolbar-hint">Report generated. Save it or run a new analysis.</span>
             </div>
             <div class="ai-toolbar-actions">
               <el-button v-if="currentAiResult && !showAiHistory" type="success" :loading="aiSaving" @click="handleSaveAnalysis">
                 Save analysis
               </el-button>
-              <el-button :class="{ 'is-active': showAiHistory }" @click="toggleAiHistory">
+              <el-button :class="{ 'is-active': showAiHistory }" @click="toggleAiHistory" :disabled="aiLoading || aiSaving">
                 {{ showAiHistory ? 'Back to analysis' : 'History' }}
               </el-button>
-              <el-button type="primary" @click="loadAiAnalysis" :loading="aiLoading" :disabled="showAiHistory">
+              <el-button type="primary" @click="loadAiAnalysis" :loading="aiLoading" :disabled="!canStartAi()">
                 <el-icon class="el-icon--left"><Cpu /></el-icon>
                 Start analysis
               </el-button>
@@ -294,7 +296,11 @@
           <div class="ai-body">
             <!-- Historylist -->
             <div v-if="showAiHistory" class="ai-history-panel">
-              <div v-if="aiHistory.length === 0" class="ai-history-empty">
+              <p v-if="historyLoading" role="status">Loading saved analyses…</p>
+              <div v-else-if="historyUnavailable" class="ai-history-empty">
+                <el-button @click="loadAiHistory">Reload saved analyses</el-button>
+              </div>
+              <div v-else-if="aiHistory.length === 0" class="ai-history-empty">
                 <el-empty description="No saved analyses">
                   <template #description>
                     <p class="ai-empty-title">No analysis history</p>
@@ -353,7 +359,7 @@
                   <li><el-icon :size="16"><ScaleToOriginal /></el-icon><span>Dry weight adjustment guidance</span></li>
                   <li><el-icon :size="16"><Document /></el-icon><span>Save analyses for later comparison</span></li>
                 </ul>
-                <el-button type="primary" size="large" @click="loadAiAnalysis" :loading="aiLoading">
+                <el-button type="primary" size="large" @click="loadAiAnalysis" :loading="aiLoading" :disabled="!canStartAi()">
                   Analyze now
                 </el-button>
               </div>
@@ -688,6 +694,8 @@ import {
 } from '@/api/dialysis.js';
 import { getPatientNames } from '@/api/patient';
 import { useCurrentPatient } from '@/composables/useCurrentPatient';
+import { readPermissionCache } from '@/utils/authSession';
+import { canAccessWorkspace } from '@/utils/workspaceAccess';
 import { analyzeDialysis, saveAnalysis, listHistory, deleteAnalysis } from '@/api/ai.js';
 import DialysisTextImport from '@/components/DialysisTextImport.vue';
 import TimeScopeFilter from '@/components/TimeScopeFilter.vue';
@@ -746,6 +754,19 @@ const aiResult = ref('');
 const currentAiResult = ref(null);
 const aiHistory = ref([]);
 const showAiHistory = ref(false);
+const historyLoading = ref(false);
+const historyUnavailable = ref(false);
+let analysisController = null;
+
+function hasAiAccess() {
+  const permissions = readPermissionCache();
+  return !!permissions && canAccessWorkspace('/dialysis?tab=ai', permissions.menuPaths, permissions.roleCodes);
+}
+
+function canStartAi() {
+  return !disposed && activeMenu.value === 'ai' && !!currentPatientId.value && !!currentTimeValue.value
+    && !aiLoading.value && !aiSaving.value && !showAiHistory.value && hasAiAccess();
+}
 
 const pageTitle = computed(() => {
   if (activeMenu.value === 'data') return 'Dialysis records';
@@ -1347,6 +1368,9 @@ function clearStats() {
 function invalidateView() {
   viewEpoch++;
   records.value = []; listFilterOverride.value = ''; clearStats();
+  analysisController?.abort();
+  analysisController = null;
+  historyLoading.value = false; historyUnavailable.value = false;
   aiResult.value = ''; currentAiResult.value = null; analysisContext = null; aiHistory.value = []; showAiHistory.value = false;
   loading.value = false; chartLoading.value = false; aiLoading.value = false;
   activeAnalysisSave = null; aiSaving.value = false;
@@ -1434,7 +1458,9 @@ async function loadPatientList() {
       patientList.value = res.data || [];
     }
   } catch (e) {
-    if (!disposed) console.error('Failed to load patients', e);
+    if (disposed || e?.code === 'ERR_CANCELED') return;
+    const status = Number(e?.response?.status || e?.code);
+    console.error('patient_names_failed', { status: Number.isInteger(status) && status >= 400 && status <= 599 ? status : 0 });
   }
 }
 
@@ -1594,43 +1620,40 @@ function onTimeTypeChange() {
 }
 
 function onTimeChange() {
+  if (activeMenu.value === 'ai') return;
   loadData();
   if (activeMenu.value === 'analysis') loadStats();
-  if (activeMenu.value === 'ai') loadAiAnalysis();
 }
 
+// 生成分析会调用外部服务。进入页面、切换患者和调整时间范围时只重置视图，等待用户明确点击。
 async function loadAiAnalysis() {
+  if (!canStartAi()) return;
   const request = beginRequest('analysis');
+  analysisController = new AbortController();
   currentAiResult.value = null; analysisContext = null; aiResult.value = '';
-  if (disposed) return;
   aiLoading.value = true;
   try {
-    if (!currentPatientId.value) {
-      aiResult.value = 'Select a patient before starting AI analysis.';
-      currentAiResult.value = null;
+    const res = await analyzeDialysis(request.timeType, request.timeValue, request.patientId, analysisController.signal);
+    if (!isRequestCurrent(request) || !hasAiAccess()) return;
+    if (res.code !== 200 || !res.data?.rawText?.trim()) {
+      ElMessage.warning('No analysis was returned.');
       return;
     }
-    const res = await analyzeDialysis(request.timeType, request.timeValue, request.patientId);
-    if (!isRequestCurrent(request)) return;
-    if (res.code === 200) {
-      currentAiResult.value = res.data;
-      analysisContext = request;
-      aiResult.value = res.data?.rawText || '';
-    } else {
-      aiResult.value = 'Analysis failed: ' + (res.msg || 'Unknown error');
-      currentAiResult.value = null;
-    }
+    currentAiResult.value = res.data;
+    analysisContext = request;
+    aiResult.value = res.data.rawText;
   } catch {
-    if (!isRequestCurrent(request)) return;
-    currentAiResult.value = null; analysisContext = null; aiResult.value = 'Analysis failed. Please retry.';
-    ElMessage.error('Analysis failed. Please retry.');
+    // 公共请求层已提示失败，取消的请求无需再次提示，也不能当作报告展示。
   } finally {
-    if (isRequestCurrent(request)) aiLoading.value = false;
+    if (isRequestCurrent(request)) {
+      analysisController = null;
+      aiLoading.value = false;
+    }
   }
 }
 
 async function handleSaveAnalysis() {
-  if (aiSaving.value || !currentAiResult.value || !analysisContext || !isRequestCurrent(analysisContext)) return;
+  if (!hasAiAccess() || aiSaving.value || !currentAiResult.value || !analysisContext || !isRequestCurrent(analysisContext)) return;
   const context = analysisContext;
   if (!currentPatientId.value) {
     ElMessage.warning('Select a patient first.');
@@ -1675,33 +1698,36 @@ async function handleSaveAnalysis() {
       ElMessage.error(res.msg || 'Failed to save');
     }
   } catch {
-    if (isRequestCurrent(context) && activeAnalysisSave === operation) ElMessage.error('Failed to save');
+    // 保存失败由公共请求层提示，保留报告以便用户核对。
   } finally {
     if (activeAnalysisSave === operation) { activeAnalysisSave = null; aiSaving.value = false; }
   }
 }
 
 async function loadAiHistory() {
+  if (disposed || activeMenu.value !== 'ai' || !currentPatientId.value || !hasAiAccess()) return;
   const request = beginRequest('history');
-  if (disposed) return;
+  historyLoading.value = true;
+  historyUnavailable.value = false;
+  aiHistory.value = [];
   try {
-    if (!currentPatientId.value) {
-      aiHistory.value = [];
+    const res = await listHistory(request.timeType, request.timeValue, request.patientId);
+    if (!isRequestCurrent(request) || !hasAiAccess()) return;
+    if (res.code !== 200 || !Array.isArray(res.data)
+        || res.data.some(item => Number(item?.patientId) !== Number(request.patientId))) {
+      historyUnavailable.value = true;
       return;
     }
-    const res = await listHistory(request.timeType, request.timeValue, request.patientId);
-    if (!isRequestCurrent(request)) return;
-    if (res.code === 200) {
-      aiHistory.value = Array.isArray(res.data) ? res.data : [];
-    }
-  } catch (e) {
-    if (!isRequestCurrent(request)) return;
-    aiHistory.value = [];
-    console.error('loadhistoryfailed', e);
+    aiHistory.value = res.data;
+  } catch {
+    if (isRequestCurrent(request)) historyUnavailable.value = true;
+  } finally {
+    if (isRequestCurrent(request)) historyLoading.value = false;
   }
 }
 
 function toggleAiHistory() {
+  if (disposed || activeMenu.value !== 'ai' || !currentPatientId.value || !hasAiAccess() || aiLoading.value || aiSaving.value) return;
   showAiHistory.value = !showAiHistory.value;
   if (showAiHistory.value) {
     loadAiHistory();
@@ -1709,12 +1735,15 @@ function toggleAiHistory() {
 }
 
 function viewHistoryItem(item) {
+  if (!hasAiAccess() || !showAiHistory.value || !aiHistory.value.includes(item) || Number(item.patientId) !== Number(currentPatientId.value)) return;
+  analysisContext = null;
   aiResult.value = item.analysisContent;
   currentAiResult.value = null;
   showAiHistory.value = false;
 }
 
 async function handleDeleteAnalysis(id) {
+  if (!hasAiAccess() || !showAiHistory.value || !aiHistory.value.some(item => item.id === id)) return;
   const key = 'analysis:' + id;
   if (disposed || !currentPatientId.value || rowOperations.has(key)) return;
   const context = captureContext();
@@ -1729,7 +1758,7 @@ async function handleDeleteAnalysis(id) {
       ElMessage.error(res.msg || 'Failed to delete');
     }
   } catch {
-    if (isContextCurrent(context)) ElMessage.error('Failed to delete');
+    // 公共请求层统一提示删除失败。
   } finally {
     rowOperations.delete(key);
   }
@@ -1869,8 +1898,7 @@ function syncActiveMenuFromRoute() {
 function loadActiveView() {
   if (disposed || !currentPatientId.value) return;
   if (activeMenu.value === 'analysis') loadStats();
-  else if (activeMenu.value === 'ai') loadAiAnalysis();
-  else loadData();
+  else if (activeMenu.value === 'data') loadData();
 }
 watch(() => route.query.tab, () => {
   invalidateView();
@@ -1904,9 +1932,7 @@ onMounted(() => {
   window.addEventListener('resize', checkMobile);
   syncActiveMenuFromRoute();
   loadPatientList();
-  loadData();
-  if (activeMenu.value === 'analysis') loadStats();
-  if (activeMenu.value === 'ai') loadAiAnalysis();
+  loadActiveView();
 });
 
 onUnmounted(() => {

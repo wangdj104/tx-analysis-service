@@ -2,8 +2,9 @@
   <section v-if="patientId" class="schedule-preview" :aria-label="t('schedulePreview')">
     <h2>{{ t('schedulePreview') }}</h2><p>{{ t('schedulePreviewScope') }}</p>
     <p v-if="flow.state.previewPhase==='loading'" role="status">{{ t('loading') }}</p>
-    <p v-else-if="flow.state.previewPhase==='unavailable'" role="alert">{{ t('REQUEST_FAILED') }}</p>
-    <button type="button" :disabled="!canLeave()" @click="refresh">{{ t('refresh') }}</button>
+    <p v-else-if="flow.state.previewPhase==='unavailable'" role="alert">{{ t(flow.state.error || 'REQUEST_FAILED') }}</p>
+    <p v-else-if="flow.state.previewPhase==='unavailableForPatient'" role="status">{{ t(flow.state.capabilities?.schemaStatus==='ABSENT' ? 'noAppointmentStorage' : 'noAppointmentAccess') }}</p>
+    <button type="button" :disabled="!canLeave() || flow.state.previewPhase==='loading'" @click="refresh">{{ t('refresh') }}</button>
     <ul v-if="flow.state.preview"><li v-for="lane in flow.state.preview.lanes" :key="lane.sourceKind">
       <h3>{{ t(lane.sourceKind) }}</h3>
       <p v-if="lane.status==='EMPTY'">{{ t('scheduleLaneEmpty') }}</p>
@@ -15,6 +16,7 @@
 </template>
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { isSessionContextEvent } from '@/utils/authSession';
 import { useVisitFollowUp } from '@/composables/useVisitFollowUp';
 import { appointmentText as t } from '@/utils/visitFollowUpCopy';
 import AppointmentFollowUpPanel from './AppointmentFollowUpPanel.vue';
@@ -24,7 +26,7 @@ function canLeave(){return panel.value?.protectNavigation()!==false;}
 async function refresh(){if(!canLeave())return;await flow.loadPreview();}
 async function open(row,event){if(!canLeave()||Number(row.patientId)!==Number(props.patientId))return;returnFocus=event?.currentTarget;if(!props.inline){emit('open',row);return;}selected.value={sourceKind:row.sourceKind,sourceId:row.sourceId};await nextTick();}
 async function close(){if(!canLeave())return;selected.value=null;await nextTick();if(returnFocus?.isConnected)returnFocus.focus();}
-function retire(){selected.value=null;returnFocus=null;}
+function retire(event){if(isSessionContextEvent(event)){selected.value=null;returnFocus=null;}}
 // 身份退休立即清掉原typed来源；新患者只触发自己的有界读取，不为全部首页卡拉详情。
 watch(()=>props.patientId,async()=>{const ticket=++epoch;retire();await nextTick();if(ticket===epoch&&props.patientId)await flow.loadPreview();},{immediate:true,flush:'sync'});
 for(const name of ['auth-session-cleared','auth-session-changed','storage'])window.addEventListener(name,retire);

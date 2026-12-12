@@ -6,18 +6,31 @@ import org.familyhealthcare.entity.DialysisRecord;
 import org.familyhealthcare.entity.DryWeightMonthly;
 import org.familyhealthcare.mapper.BpPatternAnalysisMapper;
 import org.familyhealthcare.mapper.DialysisRecordMapper;
+import org.familyhealthcare.service.AiAnalysisException;
+import org.familyhealthcare.service.ComplicationRecordService;
 import org.familyhealthcare.service.DialysisRecordService;
 import org.familyhealthcare.service.DialysisScheduleService;
 import org.familyhealthcare.service.DryWeightMonthlyService;
+import org.familyhealthcare.service.MedicationService;
+import org.familyhealthcare.service.PatientClinicalService;
 import org.familyhealthcare.util.DataScopeHelper;
 import org.familyhealthcare.vo.DialysisStatsVO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpEntity;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -44,6 +57,77 @@ class DialysisAnalysisTest {
         row.setWeightGain(gain == null ? null : new BigDecimal(gain));
         row.setRecordType("NORMAL");
         return row;
+    }
+
+    private final RestTemplate provider = mock(RestTemplate.class);
+
+    private AiAnalysisServiceImpl analysisService(String key, String url) {
+        AiAnalysisServiceImpl service = new AiAnalysisServiceImpl();
+        DialysisRecordService source = mock(DialysisRecordService.class);
+        when(source.getStatistics("month", "2026-05", 7L)).thenReturn(new DialysisStatsVO());
+        when(source.getChartData("month", "2026-05", 7L)).thenReturn(new DialysisStatsVO());
+        ReflectionTestUtils.setField(service, "dialysisRecordService", source);
+        ReflectionTestUtils.setField(service, "dataScopeHelper", scope);
+        ReflectionTestUtils.setField(service, "dryWeightMonthlyService", weights);
+        ReflectionTestUtils.setField(service, "patientClinicalService", mock(PatientClinicalService.class));
+        ReflectionTestUtils.setField(service, "complicationRecordService", mock(ComplicationRecordService.class));
+        ReflectionTestUtils.setField(service, "medicationService", mock(MedicationService.class));
+        ReflectionTestUtils.setField(service, "restTemplate", provider);
+        ReflectionTestUtils.setField(service, "apiKey", key);
+        ReflectionTestUtils.setField(service, "apiUrl", url);
+        return service;
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" \t", "　"})
+    void missingConfigurationStopsManualAndScheduledAnalysisBeforeAnyRequest(String missing) {
+        LocaleContext previous = LocaleContextHolder.getLocaleContext();
+        try {
+            AiAnalysisServiceImpl manual = analysisService(missing, "https://provider.invalid/v1");
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            AiAnalysisException failure = assertThrows(AiAnalysisException.class,
+                    () -> manual.analyzeDialysisData("month", "2026-05", 7L));
+            assertEquals(AiAnalysisException.Reason.CONFIGURATION_MISSING, failure.getReason());
+            assertFalse(failure.isOutcomeUncertain());
+            assertEquals("AI 分析服务配置尚未就绪，请联系管理员。", failure.getMessage());
+
+            AiAnalysisServiceImpl scheduled = analysisService("mock", missing);
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
+            AiAnalysisException taskFailure = assertThrows(AiAnalysisException.class,
+                    () -> scheduled.analyzeHealthSnapshot(7L, 7, Collections.singletonList("DIALYSIS")));
+            assertEquals(AiAnalysisException.Reason.CONFIGURATION_MISSING, taskFailure.getReason());
+            assertFalse(taskFailure.isOutcomeUncertain());
+            assertEquals("AI analysis is not configured. Contact your administrator.", taskFailure.getMessage());
+            verifyNoInteractions(provider);
+        } finally {
+            LocaleContextHolder.setLocaleContext(previous);
+        }
+    }
+
+    @Test
+    void configuredAnalysisPreservesProviderResultsAndFailureSemantics() {
+        AiAnalysisServiceImpl service = analysisService("mock", "https://provider.invalid/v1/responses");
+        when(provider.postForObject(eq("https://provider.invalid/v1/chat/completions"), any(HttpEntity.class), eq(String.class)))
+                .thenReturn("{\"choices\":[{\"message\":{\"content\":\"synthetic result\"}}]}")
+                .thenReturn("{\"choices\":[]}")
+                .thenReturn("{\"choices\":[{\"message\":{\"content\":\" \"}}]}")
+                .thenThrow(new ResourceAccessException("synthetic timeout"));
+
+        assertEquals("synthetic result", service.analyzeHealthSnapshot(7L, 7, Collections.singletonList("DIALYSIS")));
+        AiAnalysisException invalid = assertThrows(AiAnalysisException.class,
+                () -> service.analyzeDialysisData("month", "2026-05", 7L));
+        assertEquals(AiAnalysisException.Reason.INVALID_RESPONSE, invalid.getReason());
+        assertFalse(invalid.isOutcomeUncertain());
+        AiAnalysisException empty = assertThrows(AiAnalysisException.class,
+                () -> service.analyzeHealthSnapshot(7L, 7, Collections.singletonList("DIALYSIS")));
+        assertEquals(AiAnalysisException.Reason.EMPTY_RESULT, empty.getReason());
+        AiAnalysisException timeout = assertThrows(AiAnalysisException.class,
+                () -> service.analyzeHealthSnapshot(7L, 7, Collections.singletonList("DIALYSIS")));
+        assertEquals(AiAnalysisException.Reason.TRANSPORT_FAILURE, timeout.getReason());
+        assertTrue(timeout.isOutcomeUncertain());
+        assertFalse(timeout.getMessage().contains("synthetic timeout"));
+        verify(provider, times(4)).postForObject(anyString(), any(HttpEntity.class), eq(String.class));
     }
 
     @Test

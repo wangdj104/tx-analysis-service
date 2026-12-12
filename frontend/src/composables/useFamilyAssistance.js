@@ -1,6 +1,6 @@
 import * as Vue from 'vue';
 import * as assistanceApi from '@/api/familyAssistance';
-import { captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession';
+import { captureAuthSession, isAuthSessionCurrent, isSessionContextEvent } from '@/utils/authSession';
 import { createHouseholdCommandSession } from '@/utils/householdCommandSession';
 import { handoverId, typedHandoverSource, isOrdinaryHandover, sameHandoverContext, sameHandoverContent, handoverUtcDeadline } from '@/utils/familyHandover';
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
@@ -226,7 +226,7 @@ export function useFamilyAssistance(patientRef, deps = {}) {
       if (deliveryRequest === request) { deliveryRequest = null; if (state.deliveryPhase === 'submitting') state.deliveryPhase = 'idle'; }
     }
   }
-  const onIdentity = () => clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
+  const onIdentity = event => { if (isSessionContextEvent(event)) clear(); }; for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.addEventListener?.(event, onIdentity);
   const stop = watch(patientRef, clear, { flush: 'sync' });
   function dispose() { disposed = true; stop(); clear(); for (const event of ['auth-session-cleared','auth-session-changed','storage']) host?.removeEventListener?.(event, onIdentity); }
   if (getCurrentScope()) onScopeDispose(dispose);

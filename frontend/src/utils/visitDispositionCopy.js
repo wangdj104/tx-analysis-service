@@ -1,4 +1,6 @@
 const words = {
+ noVisitStorage:'Visit follow-up records are not installed in this environment.',
+ noVisitAccess:'You do not have access to this member’s visit summaries.',
  planSaved:'The plan step was saved. Publish it in the plan editor, close the editor, then select its current action here. This visit decision has not been saved yet.',returnVisit:'Return to this exact visit summary',navigationChanged:'This plan version or action no longer matches the visit link. Return to the visit and review the current decision.',
  recordedAt:'Recorded at',openPlans:'Create a separate collaboration plan',
  title:'Visit summaries and follow-up',patient:'Patient',refresh:'Refresh current records',loading:'Loading current authorized records…',empty:'No visit summaries on this page',first:'First page',next:'Next page',open:'Open this summary',readOnly:'No new changes are available in the current session',create:'Write a new visit summary',CREATE_VISIT:'Save private summary',PUBLISH_VISIT:'Publish this summary',SET_DISPOSITION:'Record a professional decision',REVISE_DISPOSITION:'Revise the professional decision',

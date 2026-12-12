@@ -1,9 +1,37 @@
-/* Shell integration: patient identity keeps its own row as space narrows. */
+/* 列表和工作台使用侧栏之外的可用宽度，报告、详情和弹窗保留自己的阅读宽度。 */
+.care-workspace {
+  --workspace-scroll-offset: calc(var(--workspace-topbar-height, 64px) + 12px);
+}
+.care-workspace .workspace-content > :is(.dashboard, .family-page, .doctor-page, .monitoring-page,
+  .journey-page, .clinical-workbench, .nurse-workspace, .audit-page, .branding-page, .settings-page),
+.care-workspace .workspace-content > .module-page > .main-content > .page-inner {
+  max-width: var(--app-content-max);
+  min-width: 0;
+  padding-inline: var(--workspace-gutter);
+}
+.workspace-content, .workspace-content :where(:target, :focus-visible, .workspace-page-heading) {
+  scroll-margin-block-start: var(--workspace-scroll-offset);
+}
+.workspace-nav { overscroll-behavior: contain; }
+.workspace-nav__group { margin-bottom: 14px; }
+.workspace-nav__label { margin-top: 10px; margin-bottom: 6px; }
+.workspace-nav__link { margin-block: 2px; min-height: 44px; }
+.workspace-breadcrumb { min-width: 0; overflow-wrap: anywhere; }
+.workspace-tabs { background: var(--paper); padding-inline: var(--workspace-gutter); scrollbar-width: thin; }
+.workspace-tabs a:focus-visible { outline-offset: -3px; }
+@media (min-width: 769px) {
+  .workspace-tabs { flex-wrap: wrap; row-gap: 4px; }
+  .workspace-tabs a { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* 顶栏在窄屏单独为患者选择保留一行。 */
 .workspace-topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: "location patient actions";
-  gap: 12px 20px;
+  gap: 10px 16px;
+  padding-inline: var(--workspace-gutter);
+  padding-block: 10px;
 }
 .workspace-topbar__location { grid-area: location; min-width: 0; }
 .workspace-topbar__patient { grid-area: patient; display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -48,16 +76,21 @@
 
 @media (max-width: 1200px) {
   .workspace-topbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "location actions" "patient patient"; }
-  .workspace-topbar__patient { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+  .workspace-topbar__patient { padding-top: 8px; border-top: 1px solid var(--line-soft); }
   .workspace-topbar__patient .patient-switcher { flex: 1; padding-left: 0; border-left: 0; }
   .workspace-topbar__patient .patient-switcher__field { width: min(100%, 320px); }
 }
 @media (max-width: 768px) {
-  .workspace-topbar { align-items: center; gap: 8px; padding: 10px 14px 12px; }
+  .care-workspace { --workspace-gutter: 14px; }
+  .workspace-topbar { align-items: center; gap: 6px 8px; padding: 6px 14px 8px; }
   .workspace-topbar__location { gap: 8px; }
   .workspace-mobile-brand { display: block; }
   .workspace-topbar__actions { gap: 4px; flex-wrap: nowrap; }
-  .workspace-topbar__patient { gap: 8px; padding-top: 10px; }
+  .workspace-topbar__patient { gap: 8px; padding-top: 6px; }
+  .workspace-topbar__location > button, .workspace-topbar__patient > :is(button, a) { flex-shrink: 0; }
+  .workspace-content :where(:target, :focus-visible) { scroll-margin-block-end: calc(84px + env(safe-area-inset-bottom)); }
+  .workspace-tabs { padding-inline: 10px; scroll-padding-inline: 10px; overscroll-behavior-inline: contain; }
+  .workspace-bottom-nav :is(a, button) > span { overflow-wrap: anywhere; max-width: 100%; }
   .workspace-topbar__patient .patient-switcher__field { width: 100%; }
   .workspace-topbar__patient .el-select__wrapper { min-height: 44px; }
   .workspace-topbar__patient .workspace-icon-button, .workspace-topbar__patient .workspace-consultations { align-self: flex-end; }
@@ -72,9 +105,13 @@
 @media (max-width: 360px) {
   .workspace-mobile-brand { max-width: 108px; font-size: 14px; }
   .workspace-topbar { padding-inline: 10px; }
-  .workspace-topbar__patient { flex-wrap: wrap; }
-  .workspace-topbar__patient .patient-switcher { flex-basis: 100%; }
-  .workspace-topbar__patient .workspace-consultations { margin-left: auto; }
+  .workspace-topbar__patient { gap: 4px; }
+  .workspace-topbar__patient .patient-switcher { flex: 1 1 0; }
+}
+/* 横屏或低高度窗口让双行顶栏随页面滚动，避免挤占可操作区域。 */
+@media (max-height: 540px) and (max-width: 1200px) {
+  .workspace-topbar { position: relative; }
+  .care-workspace { --workspace-scroll-offset: 12px; }
 }
 @media (forced-colors: active) {
   .workspace-nav__link.is-active { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -85,6 +122,23 @@
 
 /* 窄屏用原生分组选择器呈现全部栏目，保留页面内层页签和编辑器状态。 */
 .section-picker { display: none; }
+/* 仅对自带栏目切换器的首层页签换行，内层页签仍使用组件自身布局。 */
+@media (min-width: 801px) {
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header .el-tabs__nav {
+    width: 100%; flex-wrap: wrap; gap: 4px 6px; padding-bottom: 8px;
+  }
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header .el-tabs__active-bar { display: none; }
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header .el-tabs__item.is-top {
+    min-height: 44px; height: auto; padding: 9px 14px; border-radius: 9px;
+    font-size: var(--workspace-tab-font-size, 15px); line-height: 1.5; white-space: normal; overflow-wrap: anywhere; max-width: 100%;
+  }
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header .el-tabs__item.is-active {
+    background: var(--care-100); box-shadow: inset 0 -2px var(--care-600);
+  }
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header .el-tabs__item:focus-visible {
+    outline: 2px solid var(--care-700); outline-offset: -2px;
+  }
+}
 @media (max-width: 800px) {
   .section-picker {
     display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
@@ -93,7 +147,7 @@
   .section-picker select {
     flex: 1; min-width: 0; min-height: 44px; border-radius: 10px;
     padding: 8px 12px; background: var(--paper); color: var(--ink-950);
-    border: 1px solid var(--control-border); font: inherit;
+    border: 1px solid var(--control-border); font: inherit; font-size: 16px;
   }
   .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header { display: none; }
   .section-picker + .el-tabs { min-width: 0; }

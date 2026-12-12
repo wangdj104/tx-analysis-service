@@ -1,11 +1,13 @@
 <template>
-  <main class="clinical-workbench" v-loading="loading">
+  <main class="clinical-workbench" :aria-busy="loading">
     <WorkspacePageHeader title="临床工作台" description="集中处理健康告警、数据核验、用药安全、透析质量、急救交接和受控数据导入。" eyebrow="临床安全与协同">
-      <template #actions><el-button :disabled="!patientId" @click="load"><el-icon><Refresh /></el-icon>刷新</el-button></template>
+      <template v-if="patientId" #actions><el-button :loading="loading" :disabled="importBusy || submitting || !!draftTarget || !!medicalReviewTarget" @click="load"><el-icon><Refresh /></el-icon>刷新</el-button></template>
     </WorkspacePageHeader>
 
     <el-alert v-if="!patientId" title="请先在顶部选择家庭成员，再打开临床工作台。" type="warning" :closable="false" show-icon />
-    <p v-else-if="overviewState !== 'ready'" role="status" class="workbench-state">{{ overviewState === 'error' ? '工作台信息不可用，请刷新后重试。' : loading ? '正在加载工作台…' : '请刷新以加载工作台信息。' }}</p>
+    <p v-else-if="overviewState === 'denied'" class="workbench-state" role="alert">当前账号无法查看这位成员的临床工作台，请核对访问权限或切换成员。</p>
+    <p v-else-if="overviewState === 'error'" class="workbench-state" role="alert">工作台信息不可用，请刷新后重试。</p>
+    <p v-else-if="overviewState !== 'ready'" role="status" class="workbench-state">{{ loading ? '正在加载工作台…' : '请刷新以加载工作台信息。' }}</p>
     <template v-else>
       <section class="metric-grid" aria-label="工作台概览">
         <article><span>待关注事项</span><strong>{{ countValue(overview.attention?.total) }}</strong><small>{{ countValue(overview.attention?.critical) }} 项紧急</small></article>
@@ -25,7 +27,7 @@
               <article v-for="(item, index) in overview.attention.items" :key="`${item.type}-${item.sourceId}-${index}`" class="issue-row">
                 <div class="issue-marker" :class="`is-${(item.severity || 'info').toLowerCase()}`"></div>
                 <div class="issue-copy"><div><el-tag size="small" :type="tagType(item.severity)">{{ severityText(item.severity) }}</el-tag><b>{{ item.title }}</b></div><p>{{ item.evidence || '相关依据可在源记录中查看' }}</p><small><span v-if="item.dueAt">到期 {{formatDate(item.dueAt)}}</span><span v-if="Number.isFinite(item.slaMinutes)"> · SLA {{formatSla(item.slaMinutes)}}</span><span v-if="item.ownerId"> · 负责人 #{{ item.ownerId }}</span></small><section v-if="item.type === 'ALERT'" class="alert-source-facts"><b>已记录告警</b><p v-for="(line, lineIndex) in alertSourceLines(item)" :key="lineIndex">{{ line }}</p></section></div>
-                <div class="row-actions"><span>{{ item.recommendedAction }}</span><el-button type="primary" plain @click="openPath(item.path)">查看来源</el-button></div>
+                <div class="row-actions"><span>{{ item.recommendedAction }}</span><el-button v-if="canOpenSource(item.path)" type="primary" plain @click="openPath(item.path)">查看来源</el-button></div>
               </article>
             </div>
             <el-empty v-else description="当前没有需要关注的事项。" />
@@ -45,7 +47,7 @@
                 </section></div>
                 <div v-if="item.type === 'REVIEW'" class="button-cluster"><template v-if="reviewPresentation(item).legacyEntry"><el-button type="success" plain @click="reviewRecord(item, true)">核验通过</el-button><el-button type="danger" plain @click="reviewRecord(item, false)">驳回</el-button></template><el-button v-else plain @click="reviewRecord(item)">查看来源</el-button></div>
                 <el-button v-else-if="item.type === 'AI_DRAFT'" type="primary" plain :disabled="!safeId(item.sourceId)" @click="reviewDraft(item)">查看并审核草稿</el-button>
-                <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId)" plain @click="openQualitySource(item)">审核来源</el-button>
+                <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId) && canOpenSource(qualityPath(item))" plain @click="openQualitySource(item)">审核来源</el-button>
               </article>
             </div>
             <el-empty v-else description="本次视图未返回问题" />
@@ -153,6 +155,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useCurrentPatient } from '@/composables/useCurrentPatient'
 import { captureAuthSession, isAuthSessionCurrent, readPermissionCache, AUTH_STORAGE_KEYS } from '@/utils/authSession'
+import { canAccessWorkspace } from '@/utils/workspaceAccess'
 import { medicalReviewPresentation } from '@/utils/medicalReviewQualification'
 import { platformBranding } from '@/utils/platformBranding'
 import AutomationRunStatus from '@/components/AutomationRunStatus.vue'
@@ -216,13 +219,22 @@ async function load(){
   // Existing overview/dialysis wrappers do not forward auth/signal options.
   // These guards retire local state; they cannot cancel transport or global toasts.
   try {
-    const [res,dialysis]=await Promise.all([getClinicalWorkbenchOverview(owner.patientId),getDialysisQuality(owner.patientId,owner.days)])
+    // 概览已包含近 90 天的透析质量，只有其他时间范围需要单独读取。
+    const [res,range]=await Promise.all([getClinicalWorkbenchOverview(owner.patientId),
+      owner.days===90 ? null : getDialysisQuality(owner.patientId,owner.days)])
     if(epoch!==loadEpoch)return
     if(!ownsOverview(owner)){retireOverview();return}
-    if(res?.code!==200 || dialysis?.code!==200 || !validOverview(res.data,dialysis.data))throw new Error('Invalid workbench response')
-    overview.value={...res.data,dialysisQuality:dialysis.data}; overviewState.value='ready'; hydrateSchedule()
+    const dialysis = owner.days===90 ? res?.data?.dialysisQuality : range?.data
+    if(res?.code!==200 || owner.days!==90 && range?.code!==200 || dialysis?.rangeDays!==owner.days || !validOverview(res.data,dialysis))throw new Error('Invalid workbench response')
+    overview.value={...res.data,dialysisQuality:dialysis}; overviewState.value='ready'; hydrateSchedule()
     overviewAcknowledged.value=()=>{if(owner===overviewOwner && ownsOverview(owner) && overviewState.value==='ready')return load()}
-  } catch { if(epoch===loadEpoch){if(!ownsOverview(owner))retireOverview();else{overview.value={};retireMedicalReview();overviewState.value='error'}} }
+  } catch (error) {
+    if(epoch!==loadEpoch)return
+    if(!ownsOverview(owner)){retireOverview();return}
+    overview.value={};retireMedicalReview()
+    const status=Number(error?.response?.status || error?.status || error?.code)
+    overviewState.value=[401,403].includes(status)?'denied':'error'
+  }
   finally { if(epoch===loadEpoch){if(!ownsOverview(owner))retireOverview();else loading.value=false} }
 }
 function countValue(value){return Number.isSafeInteger(value) && value>=0 ? value : '—'}
@@ -268,8 +280,18 @@ function findingType(type){ return ({ALLERGY:'过敏风险',DUPLICATE:'重复用
 function formatDate(value){ if(!value)return '未设置'; const date=new Date(value); return Number.isNaN(date.getTime())?String(value):date.toLocaleString('zh-CN') }
 function formatSla(minutes){ return minutes<60?`${minutes} 分钟`:minutes<1440?`${minutes/60} 小时`:`${minutes/1440} 天` }
 function metric(value,suffix=''){ return value==null?'—':`${value}${suffix}` }
-function openPath(path){ if(currentOverview() && path && overview.value.attention.items.some(item=>item.path===path))router.push(path) }
-function openQualitySource(item){ if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type==='REVIEW_AVAILABILITY' || !safeId(item.sourceId))return; router.push(item.sourceType==='dialysis'?'/dialysis':'/medical-record') }
+function canOpenSource(path){
+  if(typeof path!=='string'||!path.startsWith('/'))return false
+  const {menuPaths=[],roleCodes=[]}=readPermissionCache()||{}
+  return canAccessWorkspace(path,menuPaths,roleCodes)
+}
+function openPath(path){ if(currentOverview() && canOpenSource(path) && overview.value.attention.items.some(item=>item.path===path))router.push(path) }
+function qualityPath(item){return item.sourceType==='dialysis'?'/dialysis':'/medical-record'}
+function openQualitySource(item){
+  if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type==='REVIEW_AVAILABILITY' || !safeId(item.sourceId))return
+  const path=qualityPath(item)
+  if(canOpenSource(path))router.push(path)
+}
 function reviewRecord(item){
   retireMedicalReview()
   if(!currentOverview() || !overview.value.dataQuality.issues.includes(item) || item.type!=='REVIEW' || item.sourceType!=='medical-record' || !safeId(item.sourceId) || !safeId(patientId.value))return
@@ -453,6 +475,16 @@ onMounted(()=>{ loadImportSample(); load() })
 </script>
 
 <style scoped>
+.clinical-workbench .metric-grid article,.clinical-workbench .quality-metrics article{padding:14px 16px;overflow-wrap:anywhere}
+.clinical-workbench .metric-grid strong,.clinical-workbench .quality-metrics strong{margin:4px 0;font-size:clamp(21px,2.1vw,26px)}
+.clinical-workbench .quality-metrics .small-value{font-size:16px}
+.clinical-workbench .section-heading h2{margin:0 0 5px}
+.clinical-workbench .schedule-form :deep(.el-checkbox-group){display:flex;flex-wrap:wrap;row-gap:6px}
+.clinical-workbench .button-cluster :deep(.el-button){margin-inline:0;max-width:100%;height:auto;white-space:normal;line-height:1.5}
+@media(min-width:400px) and (max-width:600px){
+  .clinical-workbench .metric-grid,.clinical-workbench .quality-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .clinical-workbench .metric-grid article,.clinical-workbench .quality-metrics article{padding:12px}
+}
 .clinical-workbench { min-width: 0; }
 .metric-grid article, .quality-metrics article { min-width: 0; }
 .clinical-workbench .metric-grid span, .clinical-workbench .quality-metrics span, .clinical-workbench .metric-grid small, .clinical-workbench .issue-copy small, .clinical-workbench .finding-card small, .clinical-workbench .row-actions span { font-size: 14px; line-height: 1.6; }

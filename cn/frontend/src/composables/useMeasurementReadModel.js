@@ -55,11 +55,12 @@ export function useMeasurementReadModel(kind, patientRef, queryRef = {}, activeR
         if (kind === 'events') return Number(data.alertId) === alertId && sources.includes(data.sourceType) && positiveId(data.sourceId) && data.items.every(item => positiveId(item.id));
         return data.items.every(item => positiveId(item.alertId) && positiveId(item.sourceId) && isLegalMeasurement(item.sourceType, item.metric));
     }
-    function failed(error) {
+    function failed(error, reading = false) {
         const status = Number(error?.response?.status || error?.code) || 0;
         const code = error?.response?.data?.data?.errorCode || error?.data?.errorCode || 'READ_UNAVAILABLE';
         state.error = code;
-        state.phase = [401, 403].includes(status) ? 'denied' : code === 'FEATURE_DISABLED' ? 'disabled' : status === 400 ? 'invalid' : status === 404 ? 'missing' : 'unavailable';
+        const disabled = reading && status === 503 && code === 'FEATURE_DISABLED';
+        state.phase = [401, 403].includes(status) ? 'denied' : disabled ? 'disabled' : status === 400 ? 'invalid' : status === 404 ? 'missing' : 'unavailable';
         deps.onFailure?.(state.phase);
         return { status: state.phase };
     }
@@ -79,7 +80,20 @@ export function useMeasurementReadModel(kind, patientRef, queryRef = {}, activeR
         Object.assign(state, { phase: 'loading', items: [], data: null, error: null, nextCursor: null, ...position, generation: state.generation + 1 });
         const owns = () => !disposed && active() && version === epoch && patient() === params.patientId && queryKey === JSON.stringify(query()) && currentAuth(auth) && permissions === permissionKey();
         const options = { expectedAuth: auth, signal: request.signal };
+        let reading = false;
         try {
+            // 探测与读取共用同一会话、权限、患者和查询条件。切换后不允许旧探测继续请求患者数据。
+            if (kind === 'trend') {
+                const capability = unwrap(await api.trendAvailability(options));
+                if (!owns()) return { status: 'stale' };
+                if (capability?.enabled === false) {
+                    state.phase = 'disabled';
+                    state.error = 'FEATURE_DISABLED';
+                    return { status: 'disabled' };
+                }
+                if (capability?.enabled !== true) throw new Error('INVALID_CAPABILITY_RESPONSE');
+            }
+            reading = true;
             const input = { ...params, ...(position.cursor != null ? { cursor: position.cursor } : {}) };
             const response = kind === 'events' ? await api.events(alertId, input, options) : await api[kind](input, options);
             if (!owns()) return { status: 'stale' };
@@ -91,7 +105,7 @@ export function useMeasurementReadModel(kind, patientRef, queryRef = {}, activeR
             state.phase = 'ready';
             return { status: 'succeeded' };
         } catch (error) {
-            return owns() ? failed(error) : { status: 'stale' };
+            return owns() ? failed(error, reading) : { status: 'stale' };
         } finally {
             if (controller === request) controller = null;
             // 无事件的权限/会话变化也不能留下已失去所有权的加载状态或内容。

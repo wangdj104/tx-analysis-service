@@ -2,7 +2,7 @@
   <el-container class="module-page nutrition-diary-page">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="营养日记" description="记录每日饮食和身体感受，跟踪营养健康变化。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader title="营养日记" description="记录每日饮食和身体感受，跟踪营养健康变化。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong> · {{ currentPatientName }}</p>
           <div class="nutrition-summary" aria-label="记录概览">
               <div class="summary-item">

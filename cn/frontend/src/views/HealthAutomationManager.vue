@@ -1,7 +1,7 @@
 <template>
-  <main class="automation-page">
+  <section class="page-inner automation-page">
     <el-alert v-if="!patientId" title="请先在顶部选择家庭成员。" type="warning" :closable="false" show-icon/>
-    <WorkspacePageHeader  :heading-level="2" title="自动健康分析" description="定时任务会生成待审核草稿；在人工批准前，通知中不会包含临床建议。" eyebrow="健康照护 · 记录与管理">
+    <WorkspacePageHeader title="自动健康分析" description="定时任务会生成待审核草稿；在人工批准前，通知中不会包含临床建议。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ patientId ? patientId : '请先选择患者' }}</strong></p>
           <template #actions>
             <el-button type="primary" :disabled="!patientId" @click="openCreate">新增自动任务</el-button>
@@ -30,7 +30,7 @@
       <template #footer><el-button @click="visible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submit">保存</el-button></template>
     </el-dialog>
     <el-dialog v-model="resultVisible" title="最新分析草稿" width="min(760px,96vw)"><el-alert title="此草稿使用运行开始时的设置，尚未通过临床审核，分享前请在临床工作台完成审核。" type="warning" :closable="false" show-icon/><pre class="analysis-result">{{resultContent}}</pre></el-dialog>
-  </main>
+  </section>
 </template>
 <script setup>
 import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue';

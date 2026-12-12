@@ -56,8 +56,9 @@ export function useVisitQuestion(patientRef, deps = {}) {
   const state = reactive(initial())
   let epoch = 0, detailEpoch = 0, disposed = false, session = capture(), attempt = null
   const versions = new Map(), controllers = new Map()
+  let checkingAccess = null
   function clear() {
-    epoch++; detailEpoch++
+    epoch++; detailEpoch++; checkingAccess = null
     controllers.forEach(c => c.abort()); controllers.clear(); versions.clear(); attempt = null
     Object.assign(state, initial())
   }
@@ -75,40 +76,76 @@ export function useVisitQuestion(patientRef, deps = {}) {
     if (!isCurrent(c.auth)) { if (!isCurrent(session)) authChanged(); return false }
     return c.epoch === epoch && c.patient === patient() && c.version === versions.get(c.lane) && !c.options.signal.aborted && (!detail || c.detailEpoch === detailEpoch)
   }
-  function failure(error, c) {
+  function failure(error, c, inline = false) {
     if (!current(c)) return 'stale'
     if ([401, 403].includes(status(error))) { clear(); state.availability = 'denied'; state.commandPhase = 'denied'; return 'denied' }
-    state.error = code(error)
+    // 核验后存储状态仍可能改变，服务端明确报告结构异常时不提示用户重复请求。
+    if (inline && status(error) === 503 && code(error) === 'QUESTION_INCOMPATIBLE') {
+      state.capabilities = null
+      state.availability = 'INCOMPATIBLE'
+      return 'incompatible'
+    }
+    // 列表和详情在自己的区域显示错误，避免局部请求失败后整页重复报告。
+    if (!inline || code(error) === 'QUESTION_LIMIT') state.error = code(error)
     return 'unavailable'
   }
-  async function loadCapabilities() {
+  // 快捷录入和页面初始化可能同时核验权限，复用同一请求，避免列表加载被后一次核验取消。
+  function loadCapabilities() {
+    if (!sync()) return Promise.resolve({ status: 'stale' })
+    if (!checkingAccess) {
+      const pending = checkAccess().finally(() => { if (checkingAccess === pending) checkingAccess = null })
+      checkingAccess = pending
+    }
+    return checkingAccess
+  }
+  async function checkAccess() {
     const c = request('capabilities'); if (!c) return { status: 'stale' }
-    state.availability = 'loading'; state.capabilities = null
+    state.availability = 'loading'; state.capabilities = null; state.error = null
     try {
       const data = unwrap(await api.capabilities(c.patient, c.options)); if (!current(c)) return { status: 'stale' }
-      if (id(data?.patientId) !== c.patient || id(data?.actorId) !== id(c.auth.actorId)) throw new Error('QUESTION_IDENTITY_INVALID')
+      if (id(data?.patientId) !== c.patient || id(data?.actorId) !== id(c.auth.actorId)) throw Object.assign(new Error('QUESTION_IDENTITY_INVALID'), { code: 403 })
       state.capabilities = data; state.availability = ['READY', 'DISABLED', 'ABSENT', 'INCOMPATIBLE'].includes(data.availability) ? data.availability : 'INCOMPATIBLE'
       return { status: 'loaded' }
-    } catch (error) { const result = failure(error, c); if (result === 'unavailable') state.availability = 'unavailable'; return { status: result } }
+    } catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state.availability = 'unavailable'; return { status: result } }
+  }
+  // 跟踪未开启或未安装时，普通记录仍可独立读取。权限和存储未核实前不加载任何列表。
+  function visibleLanes() {
+    if (state.availability === 'READY') return ['active', 'closed', 'legacy']
+    return ['DISABLED', 'ABSENT'].includes(state.availability) ? ['legacy'] : []
+  }
+  async function loadVisiblePages() {
+    const lanes = visibleLanes()
+    if (!lanes.length) return { status: 'unavailable' }
+    const results = await Promise.all(lanes.map(lane => loadPage(lane)))
+    return results.find(result => result.status === 'denied')
+      || results.find(result => result.status !== 'loaded') || { status: 'loaded' }
   }
   async function loadPage(lane, next = false) {
     if (!['active', 'closed', 'legacy'].includes(lane)) return { status: 'invalid' }
+    if (!visibleLanes().includes(lane)) return { status: 'inactive' }
     const c = request(`page:${lane}`); if (!c) return { status: 'stale' }
     const old = state[lane], filters = { limit: 25 }
     if (next && old.nextCursor) filters.cursor = old.nextCursor
     if (lane !== 'legacy') {
-      if (state.availability !== 'READY') return { status: 'unavailable' }
       filters.state = lane === 'closed' ? 'CLOSED' : 'ACTIVE'
       if (state.selectedContext) Object.assign(filters, { contextType: state.selectedContext.type, contextId: state.selectedContext.id })
-    } else if (!['READY', 'DISABLED', 'ABSENT'].includes(state.availability)) return { status: 'unavailable' }
+    }
     state[lane] = { ...page(), phase: 'loading' }
     try {
       const data = unwrap(await (lane === 'legacy' ? api.legacy : api.list)(c.patient, filters, c.options)); if (!current(c)) return { status: 'stale' }
       if (!Array.isArray(data?.items) || data.items.some(row => id(row.patientId) !== c.patient)) throw new Error('QUESTION_IDENTITY_INVALID')
-      state[lane] = { items: data.items, nextCursor: data.nextCursor, hasMore: !!data.hasMore, phase: 'loaded' }; return { status: 'loaded' }
-    } catch (error) { const result = failure(error, c); if (result === 'unavailable') state[lane].phase = result; return { status: result } }
+      state[lane] = { items: data.items, nextCursor: data.nextCursor, hasMore: !!data.hasMore, paged: !!filters.cursor, phase: 'loaded' }; return { status: 'loaded' }
+    } catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state[lane].phase = result; return { status: result } }
   }
-  async function load() { const c = await loadCapabilities(); if (c.status !== 'loaded') return c; await Promise.all(['active', 'closed', 'legacy'].map(lane => loadPage(lane))); return { status: 'loaded' } }
+  async function load() {
+    if (!protectNavigation() || locked()) return { status: 'blocked' }
+    clear()
+    const loadingEpoch = epoch
+    const loaded = await loadCapabilities()
+    if (loaded.status !== 'loaded') return loaded
+    if (loadingEpoch !== epoch) return { status: 'stale' }
+    return loadVisiblePages()
+  }
   function locked() { return ['saving', 'checking', 'uncertain'].includes(state.commandPhase) }
   function dirty() { return !!state.dialog && (JSON.stringify(state.dialog.draft) !== state.dialog.original || locked()) }
   function protectNavigation() { if (!dirty()) return true; state.navigationBlocked = true; return false }
@@ -126,7 +163,7 @@ export function useVisitQuestion(patientRef, deps = {}) {
       const data = unwrap(await (legacy ? api.legacyDetail : api.detail)(c.patient, id(questionId), c.options)); if (!current(c, true)) return { status: 'stale' }
       if (id(data?.patientId) !== c.patient || id(data?.questionId) !== id(questionId)) throw new Error('QUESTION_IDENTITY_INVALID')
       state.detail = data; state.detailPhase = 'loaded'; return { status: 'loaded' }
-    } catch (error) { const result = failure(error, c); if (result === 'unavailable') state.detailPhase = result; return { status: result } }
+    } catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state.detailPhase = result; return { status: result } }
   }
   function closeDetail() {
     if (!protectNavigation()) return false
@@ -141,7 +178,7 @@ export function useVisitQuestion(patientRef, deps = {}) {
     const filters = { limit: 25 }; if (next && state.eventCursor) filters.cursor = state.eventCursor
     state.eventPhase = 'loading'; state.events = []; state.baseline = null
     try { const data = unwrap(await api.events(c.patient, question, filters, c.options)); if (!current(c, true)) return { status: 'stale' }; state.events = data.items; state.eventCursor = data.nextCursor; state.eventMore = !!data.hasMore; state.eventPhase = 'loaded'; return { status: 'loaded' } }
-    catch (error) { const result = failure(error, c); if (result === 'unavailable') state.eventPhase = result; return { status: result } }
+    catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state.eventPhase = result; return { status: result } }
   }
   async function loadBaseline(eventId) {
     if (!state.detail?.managed || !id(eventId)) return { status: 'invalid' }
@@ -156,20 +193,24 @@ export function useVisitQuestion(patientRef, deps = {}) {
     const filters = { limit: 25 }; if (next && type === state.contextType && state.contextOptions.nextCursor) filters.cursor = state.contextOptions.nextCursor
     state.contextType = type; state.contextOptions = { ...page(), phase: 'loading' }
     try { const data = unwrap(await api.contexts(c.patient, type, filters, c.options)); if (!current(c)) return { status: 'stale' }; state.contextOptions = { ...data, phase: 'loaded' }; return { status: 'loaded' } }
-    catch (error) { const result = failure(error, c); if (result === 'unavailable') state.contextOptions.phase = result; return { status: result } }
+    catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state.contextOptions.phase = result; return { status: result } }
   }
   async function selectContext(type, contextId) {
     // 切换就诊是敏感上下文切换，不把旧草稿带入新就诊。
     clear(); session = capture()
-    const selectedEpoch = epoch; const loaded = await loadCapabilities(); if (selectedEpoch !== epoch || loaded.status !== 'loaded') return { status: 'stale' }; if (state.availability !== 'READY') return { status: 'unavailable' }
-    if (type == null) { await Promise.all(['active', 'closed', 'legacy'].map(lane => loadPage(lane))); return { status: 'loaded' } }
+    const selectedEpoch = epoch
+    const loaded = await loadCapabilities()
+    if (loaded.status !== 'loaded') return loaded
+    if (selectedEpoch !== epoch) return { status: 'stale' }
+    // 深链指向的就诊只有在跟踪可用时才能核验，普通记录始终按患者单独加载。
+    if (type == null || state.availability !== 'READY') return loadVisiblePages()
     const c = request('context'); if (!c || !questionApi.contextTypes.includes(type) || !id(contextId)) return { status: 'invalid' }
     state.contextPhase = 'loading'
     try {
       const data = unwrap(await api.context(c.patient, type, id(contextId), c.options)); if (!current(c)) return { status: 'stale' }
       if (data?.type !== type || id(data?.id) !== id(contextId) || !/^[0-9a-f]{64}$/.test(data?.fingerprint || '')) throw new Error('QUESTION_CONTEXT_CHANGED')
-      state.selectedContext = data; state.contextPhase = 'loaded'; await Promise.all(['active', 'closed', 'legacy'].map(lane => loadPage(lane))); return { status: 'loaded' }
-    } catch (error) { const result = failure(error, c); if (result === 'unavailable') state.contextPhase = result; return { status: result } }
+      state.selectedContext = data; state.contextPhase = 'loaded'; return loadVisiblePages()
+    } catch (error) { const result = failure(error, c, true); if (result === 'unavailable') state.contextPhase = result; return { status: result } }
   }
   async function inspectLinkedContext() {
     const d = state.detail; if (!d?.contextType) return { status: 'invalid' }
@@ -226,7 +267,7 @@ export function useVisitQuestion(patientRef, deps = {}) {
   async function complete(receipt, c) {
     if (!current(c, true)) return { status: 'stale' }
     state.receipt = receipt; state.commandPhase = 'saved'; state.pending = null; attempt = null; state.dialog = null; state.navigationBlocked = false; state.errors = {}
-    const keep = receipt; await open(receipt.questionId); if (current(c)) { state.receipt = keep; state.commandPhase = 'saved'; await Promise.all(['active', 'closed', 'legacy'].map(lane => loadPage(lane))) }
+    const keep = receipt; await open(receipt.questionId); if (current(c)) { state.receipt = keep; state.commandPhase = 'saved'; await loadVisiblePages() }
     return { status: 'saved' }
   }
   async function submit() {
@@ -304,5 +345,5 @@ export function useVisitQuestion(patientRef, deps = {}) {
   if (deps.contextKey) watch(() => unref(deps.contextKey), authChanged, { flush: 'sync' })
   function dispose() { clear(); disposed = true; host?.removeEventListener('auth-session-changed', authChanged); host?.removeEventListener('auth-session-cleared', authChanged); host?.removeEventListener('storage', storageChanged) }
   if (getCurrentScope()) onScopeDispose(dispose)
-  return { state, loadCapabilities, loadPage, load, open, closeDetail, loadEvents, loadBaseline, loadContexts, selectContext, inspectLinkedContext, allowed, begin, dirty, locked, protectNavigation, closeDialog, submit, reconcile, retry, refreshDecision, useDraft, clear, dispose }
+  return { state, visibleLanes, loadCapabilities, loadPage, load, open, closeDetail, loadEvents, loadBaseline, loadContexts, selectContext, inspectLinkedContext, allowed, begin, dirty, locked, protectNavigation, closeDialog, submit, reconcile, retry, refreshDecision, useDraft, clear, dispose }
 }

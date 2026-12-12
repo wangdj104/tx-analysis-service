@@ -1,13 +1,17 @@
 <template>
   <section v-if="active && patientId" class="appointment-follow-up" :aria-label="t('title')">
     <header><h2 ref="heading" tabindex="-1">{{ t('title') }}</h2><p>{{ t('patient') }} #{{ patientId }}</p><button type="button" :disabled="flow.state.phase==='submitting'" @click="refresh">{{ t('refresh') }}</button></header>
-    <p v-if="flow.state.readPhase==='loading'" role="status" aria-live="polite">{{ t('loading') }}</p>
-    <p v-if="flow.state.readPhase==='unavailable'" role="alert">{{ t(flow.state.error) }}</p>
+    <p v-if="flow.state.capabilityPhase==='loading' || flow.state.readPhase==='loading'" role="status" aria-live="polite">{{ t('loading') }}</p>
+    <p v-else-if="flow.state.readPhase==='unavailable' || flow.state.capabilityPhase==='unavailable'" role="alert">{{ t(flow.state.error) }}</p>
+    <p v-else-if="!sourceId && flow.state.capabilities?.appointments===false" role="status">{{ t(flow.state.capabilities.schemaStatus==='ABSENT' ? 'noAppointmentStorage' : 'noAppointmentAccess') }}</p>
     <p v-if="(detail?.schemaStatus || flow.state.capabilities?.schemaStatus)==='REMINDER_EXTENSION_REQUIRED'" role="status" class="appointment-warning">{{ t('REMINDER_EXTENSION_REQUIRED') }}</p>
-    <template v-if="!sourceId">
+    <template v-if="!sourceId && flow.state.capabilities?.appointments && flow.state.capabilityPhase==='ready'">
       <p v-if="flow.state.readPhase==='ready' && !flow.state.items.length">{{ t('empty') }}</p>
       <ul class="appointment-cards"><li v-for="row in flow.state.items" :key="`${row.sourceKind}:${row.sourceId}`"><p>{{ t(row.sourceKind) }} #{{ row.sourceId }} · {{ wall(row.startWall) }}</p><p>{{ t(row.nativeStatus) }} · {{ t(row.attendance) }}</p><button type="button" :disabled="flow.locked() || !!draft" @click="open(row,$event)">{{ t('open') }}</button></li></ul>
-      <div class="appointment-actions"><button type="button" :disabled="flow.locked()" @click="flow.loadPage(false)">{{ t('first') }}</button><button v-if="flow.state.nextCursor" type="button" :disabled="flow.locked()" @click="flow.loadPage(true)">{{ t('next') }}</button></div>
+      <div v-if="flow.state.readPhase==='ready' && (flow.state.pageCursor || flow.state.nextCursor)" class="appointment-actions">
+        <button v-if="flow.state.pageCursor" type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(false)">{{ t('first') }}</button>
+        <button v-if="flow.state.nextCursor" type="button" :disabled="flow.locked() || !!draft" @click="flow.loadPage(true)">{{ t('next') }}</button>
+      </div>
     </template>
     <!-- 命令结果/原包恢复不依赖detail；读取失效不能隐藏已保存或未知结果。 -->
       <p v-if="flow.state.phase==='succeeded'" ref="outcomeHeading" tabindex="-1" role="status">{{ t('saved') }}<template v-if="flow.state.receipt"> {{ t(flow.state.receipt.sourceKind) }} #{{ flow.state.receipt.sourceId }} · v{{ flow.state.receipt.version }}</template></p>
@@ -70,7 +74,13 @@ const needsTarget = computed(() => flow.state.operation === 'LINK_NEXT' || flow.
 const needsActual = computed(() => ['RECORD_ATTENDANCE','COMPLETE_SELECTED_APPOINTMENT','CORRECT_ATTENDANCE'].includes(flow.state.operation));
 const needsReason = computed(() => !['TRACK_APPOINTMENT','COMPLETE_SELECTED_APPOINTMENT'].includes(flow.state.operation));
 const submittedSummary = computed(() => { const body = flow.state.submitted?.body || {}, result = {}; if (body.reason) result.reason = body.reason; if (body.attendance) result.attendance = t(body.attendance); if (body.actual) result.actual = body.actual.timeKind === 'UNKNOWN' ? t('actualUnknown') : body.actual.occurredAt; if (body.responsibleUserId) result.owner = body.responsibleUserId; if (body.dueAt) result.due = body.dueAt; if (body.nextDecision) result.nextDecision = t(body.nextDecision); if (body.schedule) { result.start = body.schedule.eventAt || `${body.schedule.startAt} – ${body.schedule.endAt}`; if (body.schedule.doctorUserId) result.doctor = body.schedule.doctorUserId; if (body.schedule.scheduleId) result.schedule = body.schedule.scheduleId; if (body.schedule.notifyAt) result.notify = body.schedule.notifyAt; } if (body.successor) result.successor = `#${body.successor.sourceId} · v${body.successor.expectedVersion}`; return result; });
-async function refresh() { if (!props.active || !props.patientId) return; if (props.sourceId) await flow.open(props.sourceKind, props.sourceId, flow.locked()); else if (flow.hasSelection()) await flow.reloadSelected(); else { await flow.loadCapabilities(); if (flow.state.capabilities?.appointments) await flow.loadPage(); } }
+async function refresh() {
+  if (!props.active || !props.patientId) return;
+  if (props.sourceId) return flow.open(props.sourceKind, props.sourceId, flow.locked());
+  if (flow.hasSelection()) return flow.reloadSelected();
+  const result = await flow.loadCapabilities();
+  if (result.phase === 'succeeded' && flow.state.capabilities?.appointments) await flow.loadPage();
+}
 async function open(row, event) { returnFocus = event?.currentTarget; await flow.open(row.sourceKind, row.sourceId); await nextTick(); detailHeading.value?.focus(); }
 async function begin(operation, event) {
   const current = detail.value, creating = ['CREATE_NEXT','REPLACE_NEXT'].includes(operation);

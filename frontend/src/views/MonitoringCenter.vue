@@ -2,38 +2,34 @@
   <main class="monitoring-page">
     <WorkspacePageHeader description="Review items that need attention, then explore trends and detailed records." eyebrow="HEALTH MONITORING">
       <template #title>{{ snapshot.patient?.name ? `${snapshot.patient.name}'s health overview` : 'Health overview' }}</template>
-      <template #actions><div class="monitoring-controls" aria-label="Monitoring controls">
+      <template v-if="patientId && !accessDenied" #actions><div class="monitoring-controls" aria-label="Monitoring controls">
         <label class="control-field">
-          <span>Trend range</span>
-          <el-select v-model="days" class="range-select" aria-label="Trend time range" @change="loadSnapshot()">
+          <span>Overview range</span>
+          <el-select v-model="days" class="range-select" aria-label="Overview time range" @change="loadSnapshot()">
             <el-option label="Last 7 days" :value="7" />
             <el-option label="Last 30 days" :value="30" />
             <el-option label="Last 90 days" :value="90" />
           </el-select>
         </label>
         <label class="control-field control-field--switch">
-          <span>Run checks</span>
+          <span>Auto-refresh</span>
           <el-tooltip popper-class="monitoring-auto-refresh-tooltip" :trigger="['hover', 'focus']" :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 8 } }] }" :content="autoRefresh ? 'Check for new records every 30 seconds' : 'Automatic refresh is off'">
             <el-switch v-model="autoRefresh" inline-prompt active-text="On" inactive-text="Off" @change="resetTimer" />
           </el-tooltip>
         </label>
-        <el-button class="refresh-button" :loading="loading" @click="loadSnapshot()"><el-icon><Refresh /></el-icon>Refresh data</el-button>
+        <el-button v-if="!loadError" class="refresh-button" :loading="loading" @click="loadSnapshot()"><el-icon><Refresh /></el-icon>Refresh</el-button>
       </div></template>
     </WorkspacePageHeader>
 
     <el-alert v-if="!patientId" title="Select a patient from the header to view monitoring data." type="warning" :closable="false" show-icon />
 
-    <!-- 更正入口不依赖概览读取成功，患者权限由原记录及更正接口分别核验。 -->
-    <MeasurementCorrectionEntry :patient-id="patientId" :patient-name="currentPatientName" :key="route.fullPath" :onChanged="bindSnapshotChanged()" />
-
     <template v-if="patientId">
-      <TrustedMeasurementTrend :patient-id="patientId" :patient-name="currentPatientName" :key="route.fullPath" :onChanged="bindSnapshotChanged()" />
       <div v-if="loadError" role="alert" class="read-state read-state--error">
         <p>{{ loadError }}</p>
         <p v-if="hasSnapshot" data-testid="monitoring-stale">Showing the last successful results. Data may be stale. Last successful read: {{ formatDateTime(lastSuccessAt) }}</p>
-        <el-button data-testid="retry-monitoring" :loading="loading" @click="loadSnapshot()">Retry</el-button>
+        <el-button v-if="ownsReaderSession()" data-testid="retry-monitoring" :loading="loading" @click="loadSnapshot()">Retry</el-button>
       </div>
-      <p v-if="loading" role="status" class="read-state">{{ hasSnapshot ? 'Refreshing; showing the last successful results' : 'Loading monitoring data…' }}</p>
+      <p v-if="loading && !hasSnapshot" role="status" class="read-state">Loading monitoring data…</p>
       <template v-if="hasSnapshot">
       <section class="status-hero" :class="`status-hero--${statusTone}`" v-loading="loading && !snapshot.generatedAt">
         <div class="status-orb"><el-icon :size="34"><component :is="statusIcon" /></el-icon></div>
@@ -44,13 +40,12 @@
         </div>
         <div class="status-side">
           <div class="status-meta">
-            <span><i></i>{{ loadError ? 'Last successful results' : (autoRefresh ? 'Watching for new records' : 'Manual checks') }}</span>
-            <small>{{ot('generated')}} {{ formatDateTime(snapshot.generatedAt) }}</small>
+            <span role="status"><i></i>{{ loading ? 'Refreshing overview…' : loadError ? 'Last successful results' : (autoRefresh ? 'Refreshes every 30 seconds' : 'Manual refresh') }}</span>
 
           </div>
-          <div class="status-actions">
-            <el-button type="primary" @click="$router.push('/bp-self-monitor')">Record health data</el-button>
-            <el-button type="primary" plain @click="$router.push('/family-health')">View today's plan</el-button>
+          <div v-if="canOpen('/bp-self-monitor') || canOpen('/family-health?tab=today')" class="status-actions">
+            <el-button v-if="canOpen('/bp-self-monitor')" type="primary" @click="$router.push('/bp-self-monitor')">Record health data</el-button>
+            <el-button v-if="canOpen('/family-health?tab=today')" type="primary" plain @click="$router.push('/family-health?tab=today')">View today's plan</el-button>
           </div>
         </div>
       </section>
@@ -96,6 +91,11 @@
         </article>
       </section>
 
+      </template>
+      <!-- 原始测量和趋势独立鉴权，概览未就绪或刷新时也保留正在编辑的更正。 -->
+      <MeasurementCorrectionEntry :patient-id="patientId" :patient-name="currentPatientName" :key="route.fullPath" :onChanged="bindSnapshotChanged()" />
+      <TrustedMeasurementTrend :patient-id="patientId" :patient-name="currentPatientName" :key="route.fullPath" :onChanged="bindSnapshotChanged()" />
+      <template v-if="hasSnapshot">
       <section class="monitoring-main-grid">
         <div class="monitoring-primary-column">
           <article class="monitor-panel trend-panel measurement-read-model">
@@ -114,15 +114,15 @@
                 <div :class="{ 'workflow-task-copy': !!task.nextAction }"><strong>{{ task.title }}</strong><p v-if="!task.nextAction">{{ task.dosage || task.description || taskTypeText(task.taskType) }}</p><span v-if="task.nextAction" role="status" class="workflow-task-truth">{{ medicationText(task.followUpState) }} · {{ medicationText(task.followUpKind) }} · {{ medicationText(task.status) }}</span></div>
                 <el-tag v-if="!task.nextAction" :type="taskTagType(task.status)" effect="light">{{ taskStatusText(task.status) }}</el-tag>
                 <router-link v-if="task.nextAction" class="workflow-task-link" :to="{ path: '/medication', query: { patientId, ...(task.executionId ? { executionId: task.executionId } : {}) } }">{{ medicationText('intakeTitle') }}</router-link>
-                <el-button v-if="!task.nextAction && task.taskType === 'MEDICATION' && ['PENDING','MISSED','SNOOZED'].includes(task.status)" size="small" type="primary" @click="completeMedication(task)">Mark as taken</el-button>
-                <el-button v-if="task.taskType === 'DIALYSIS'" size="small" @click="$router.push('/family-health')">Manage schedule</el-button>
+                <el-button v-if="!task.nextAction && task.taskType === 'MEDICATION' && ['PENDING','MISSED','SNOOZED'].includes(task.status)" :disabled="loading || !!loadError" size="small" type="primary" @click="completeMedication(task)">Mark as taken</el-button>
+                <el-button v-if="task.taskType === 'DIALYSIS' && canOpen('/family-health?tab=schedule')" size="small" @click="$router.push('/family-health?tab=schedule')">Manage schedule</el-button>
               </article>
             </div>
             <div v-else class="simple-empty">No tasks need attention today</div>
           </article>
 
           <article class="monitor-panel event-panel">
-            <header class="panel-head panel-head--compact"><div><span class="panel-kicker">Health timeline</span><h2>Recent events</h2></div><el-button text type="primary" @click="$router.push('/family-health')">Record an event</el-button></header>
+            <header class="panel-head panel-head--compact"><div><span class="panel-kicker">Health timeline</span><h2>Recent events</h2></div><el-button v-if="canOpen('/family-health?tab=timeline')" text type="primary" @click="$router.push('/family-health?tab=timeline')">Record an event</el-button></header>
             <div v-if="recentEvents.length" class="event-list">
               <article v-for="event in recentEvents.slice(0, 7)" :key="`${event.sourceType}-${event.id}`" class="event-item">
                 <span class="event-dot"></span>
@@ -136,7 +136,7 @@
         <article class="monitor-panel alert-panel">
           <header class="panel-head panel-head--compact">
             <div><span class="panel-kicker">Risk review</span><h2 id="monitoring-alerts" tabindex="-1" class="monitor-section-heading">Active alerts</h2></div>
-            <el-button text type="primary" :loading="checking" @click="runCheck">Run checks</el-button>
+            <el-button text type="primary" :loading="checking" :disabled="loading || !!loadError" @click="runCheck">Run checks</el-button>
           </header>
           <div class="alert-list-summary"><span data-testid="alert-count">Showing {{ shownAlerts.length }} / {{ activeAlerts.length }} loaded alerts</span><router-link v-if="canViewAllAlerts" :to="allAlertsRoute" data-testid="view-all-alerts">View all alerts</router-link></div>
           <p class="alert-source-note">Current medical-source information is shown where supplied; recorded alert counts are unchanged</p>
@@ -145,8 +145,8 @@
               <span class="alert-level">{{ alertLevel(alert.level) }}</span>
               <div class="alert-row__body"><strong>{{ alert.title || 'Abnormal health indicator' }}</strong><p>{{ alert.value || 'Review the detailed record' }}</p><small>{{ formatDateTime(alert.triggeredAt) }}</small><section class="alert-source-facts"><b>Recorded alert</b><p v-for="(line, lineIndex) in alertSourceLines(alert)" :key="lineIndex">{{ line }}</p></section></div>
               <div class="alert-actions">
-                <el-button v-if="alert.status === 'PENDING'" size="small" @click="acknowledgeAlert(alert)">Confirm</el-button>
-                <el-button size="small" type="primary" plain @click="resolveAlert(alert)">Resolve</el-button>
+                <el-button v-if="alert.status === 'PENDING'" :disabled="loading || !!loadError" size="small" @click="acknowledgeAlert(alert)">Confirm</el-button>
+                <el-button :disabled="loading || !!loadError" size="small" type="primary" plain @click="resolveAlert(alert)">Resolve</el-button>
               </div>
             </article>
           </div>
@@ -243,10 +243,11 @@ function focusSection(id) {
 
 const shownAlerts = computed(() => activeAlerts.value.slice(0, 8))
 const allAlertsRoute = computed(() => ({ path: '/health-analysis', query: { tab: 'alert', patientId: patientId.value } }))
-const canViewAllAlerts = computed(() => {
+function canOpen(path) {
   const { menuPaths = [], roleCodes = [] } = readPermissionCache() || {}
-  return canAccessWorkspace('/health-analysis?tab=alert', menuPaths, roleCodes)
-})
+  return canAccessWorkspace(path, menuPaths, roleCodes)
+}
+const canViewAllAlerts = computed(() => canOpen('/health-analysis?tab=alert'))
 const autoRefresh = ref(true)
 let timer = null
 let snapshotRequestEpoch = 0
@@ -346,6 +347,13 @@ const illustratedShortcuts = computed(() => {
     .map(item => ({ ...item, path: resolveWorkspaceEntry(item.path, menuPaths, roleCodes) }))
 })
 
+function completeSnapshot(data) {
+  const sections = ['signals', 'activeAlerts', 'todayTasks', 'recentEvents']
+  const counters = ['activeAlertCount', 'criticalAlertCount', 'todayTaskCount', 'completedTaskCount', 'adherenceRate', 'dataCompleteness']
+  return sections.every(key => Array.isArray(data?.[key]) && data[key].every(row => row && typeof row === 'object' && !Array.isArray(row)))
+    && counters.every(key => Number.isFinite(data.metrics?.[key]) && data.metrics[key] >= 0)
+}
+
 async function loadSnapshot(silent = false) {
   const requestedPatientId = patientId.value
   const requestedDays = days.value
@@ -355,13 +363,13 @@ async function loadSnapshot(silent = false) {
   const pending = { patientId: requestedPatientId, days: requestedDays }
   snapshotPending = pending
   snapshotController?.abort();const controller=new AbortController();snapshotController=controller;
-  snapshot.value={signals:[],activeAlerts:[],todayTasks:[],recentEvents:[],careSuggestions:[],metrics:{}};lastSuccessAt.value='';
+  // 仅在同一患者、时间范围和账号下保留上次成功结果。切换上下文和拒权仍由原有守卫立即清空。
   loading.value = true
   try {
     const res = await monitoringSnapshotBounded({patientId:requestedPatientId,days:requestedDays},{expectedAuth:auth,signal:controller.signal})
     if (snapshotDisposed || requestEpoch !== snapshotRequestEpoch || requestedPatientId !== patientId.value || !ownsReaderSession(session, sessionEpoch) || requestedDays!==days.value || !isAuthSessionCurrent(auth) || permissions!==JSON.stringify(readPermissionCache())) return
     if (res.code === 200) {
-      if(!boundedMeasurementContext(res.data,requestedPatientId,requestedDays))throw new Error(ot('unavailable'));
+      if(!boundedMeasurementContext(res.data,requestedPatientId,requestedDays) || !completeSnapshot(res.data))throw new Error(ot('unavailable'));
       snapshot.value = localizeSnapshot(res.data)
       loadError.value = ''
       lastSuccessAt.value = new Date().toISOString()
@@ -393,7 +401,7 @@ function refreshSnapshotInBackground() {
 function resetTimer() {
   if (timer) window.clearInterval(timer)
   timer = null
-  if (autoRefresh.value && !snapshotDisposed) timer = window.setInterval(refreshSnapshotInBackground, 30000)
+  if (patientId.value && autoRefresh.value && !snapshotDisposed) timer = window.setInterval(refreshSnapshotInBackground, 30000)
 }
 
 async function runCheck() {
@@ -429,25 +437,32 @@ async function acknowledgeAlert(alert) {
 }
 
 async function resolveAlert(alert) {
-  if (snapshotDisposed || !ensureReaderSession() || accessDenied.value || !patientId.value) return
-  const context = { patientId: patientId.value, session: readerSession, sessionEpoch: readerSessionEpoch, accessEpoch: snapshotAccessEpoch, alertId: alert.id }
-  const isCurrentResolution = () => !snapshotDisposed && !accessDenied.value && context.patientId === patientId.value
-    && context.accessEpoch === snapshotAccessEpoch && ownsReaderSession(context.session, context.sessionEpoch)
-    && activeAlerts.value.some(item => item.id === context.alertId && item.status !== 'RESOLVED')
-  if (!isCurrentResolution()) return
+  if (snapshotDisposed || !ensureReaderSession() || accessDenied.value || !patientId.value || loading.value || loadError.value) return
+  const owner = captureSnapshotOwner(), alertId = alert.id
+  // 弹窗期间可能自动刷新。保存打开时的告警事实，来源核对时间会随读取更新，不单独作为变更依据。
+  const fields = ['status', 'type', 'level', 'title', 'value', 'triggeredAt', 'handlingNote',
+    'sourceStatus', 'sourceBindingStatus', 'currentSourceStatus', 'sourceQualificationSemantics']
+  const previous = fields.map(field => alert[field])
+  const matchesAlert = () => activeAlerts.value.some(item =>
+    item.id === alertId && item.status !== 'RESOLVED' && fields.every((field, index) => item[field] === previous[index]))
+  if (!matchesAlert()) return
   const result = await ElMessageBox.prompt('Describe the action taken, repeat measurement, or follow-up plan.', 'Resolve alert', {
     confirmButtonText: 'Mark as resolved', cancelButtonText: 'Cancel', inputType: 'textarea',
     inputPlaceholder: 'For example: rested for 10 minutes, then measured 138/86; continue monitoring.',
     inputValidator: value => value?.trim() ? true : 'Enter a resolution note'
   }).catch(() => null)
-  if (!result || !isCurrentResolution()) return
+  if (!result || (result.action && result.action !== 'confirm') || !ownsSnapshotOwner(owner)) return
+  if (loading.value || loadError.value || !matchesAlert()) {
+    ElMessage.warning('The alert changed or the latest data is unavailable. Refresh and review the alert again. Your note was not submitted.')
+    return
+  }
   try {
-    await resolve(context.alertId, result.value.trim())
+    await resolve(alertId, result.value.trim())
   } catch (error) {
-    if (!isCurrentResolution()) return
+    if (!ownsSnapshotOwner(owner)) return
     throw error
   }
-  if (!isCurrentResolution()) return
+  if (!ownsSnapshotOwner(owner) || !matchesAlert()) return
   ElMessage.success('Alert resolved')
   await loadSnapshot(true)
 }
@@ -512,7 +527,10 @@ function localizeSnapshot(data) {
 }
 
 watch(userMenus, readerSessionChanged, { deep: true, flush: 'sync' })
-watch(() => route.fullPath, () => clearProtectedSnapshot(''), { flush: 'sync' })
+watch(() => route.fullPath, () => {
+  clearProtectedSnapshot('')
+  if (route.path === '/monitoring' && patientId.value && ownsReaderSession()) loadSnapshot()
+}, { flush: 'sync' })
 watch(days,()=>{clearProtectedSnapshot('');accessDenied.value=false},{flush:'sync'})
 watch(patientId, () => {
   rawOpen.value=false;raw.clear();snapshotController?.abort();
@@ -544,6 +562,18 @@ function handleVisibility() { return refreshSnapshotInBackground() }
 </script>
 
 <style scoped>
+.monitoring-page .monitoring-controls{padding:0;align-items:center;gap:10px}
+.monitoring-page .control-field{min-width:0;flex-direction:row;align-items:center;gap:8px}
+.monitoring-page .control-field>span{font-size:14px;line-height:1.4}
+.monitoring-page .status-side{min-width:0}
+.monitoring-page .status-actions{flex-wrap:wrap}
+.monitoring-page .status-actions .el-button{margin-inline:0;height:auto;white-space:normal;line-height:1.45}
+@media(max-width:768px){
+  .monitoring-page .monitoring-controls{grid-template-columns:minmax(0,1fr) auto}
+  .monitoring-page .control-field:not(.control-field--switch){align-items:flex-start;flex-direction:column}
+  .monitoring-page .control-field--switch{flex-direction:column;justify-content:flex-end}
+  .monitoring-page .refresh-button{grid-column:1/-1}
+}
 .monitoring-page { min-width: 0; }
 .monitoring-page .monitoring-controls .range-select { width: 136px; }
 .monitoring-page .illustrated-shortcut strong { font-size: 15px; line-height: 1.5; }

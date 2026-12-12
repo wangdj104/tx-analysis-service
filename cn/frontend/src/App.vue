@@ -66,7 +66,11 @@
         <template #title>访问权限已变化或暂时无法核验，已清除页面中的健康资料。</template>
         <el-button :loading="privacyRetrying" @click="retryProtectedAccess">重新核验访问权限</el-button>
       </el-alert>
-      <router-view v-else v-slot="{ Component }"><component :is="Component" :key="route.path === '/login' ? route.fullPath : routerViewKey" /></router-view>
+      <router-view v-else-if="route.meta.hideNav || protectedViewReady" v-slot="{ Component }"><component :is="Component" :key="route.path === '/login' ? route.fullPath : routerViewKey" /></router-view>
+      <p v-else-if="!menuLoadError" role="status" data-testid="workspace-loading">
+        <template v-if="menusLoading || captureAuthSession().token">正在核对功能权限和患者范围…</template>
+        <router-link v-else to="/login">会话已结束，请重新登录</router-link>
+      </p>
       <footer v-if="!route.meta.hideNav" class="platform-ownership">{{ platformBranding.ownershipText }}</footer>
     </main>
 
@@ -160,7 +164,7 @@ async function refreshSpecialtyScope() {
   specialtyScope.value = scope;
   if (!route.meta.hideNav && !specialtyPathAllowed(route.fullPath, scope)
       && (knownSpecialtyPath(route.fullPath) || scope?.restrictedPaths?.includes(route.fullPath))) {
-    router.replace('/monitoring');
+    await router.replace('/monitoring');
   }
 }
 const menuLoadError = ref('');
@@ -201,7 +205,9 @@ function authSessionChanged() {
 }
 
 const systemMenu = ref(null);
-const routerViewKey = ref(getAuthSessionKey());
+const routerViewKey = ref(`${getAuthSessionKey()}-${captureAuthSession().revision}`);
+// 受保护子页只在菜单、患者和专科范围就绪后首次挂载，避免用上一次缓存先读取一遍。
+const protectedViewReady = ref(false);
 const privacyAccessBlocked = ref(false);
 const privacyRetrying = ref(false);
 let privacyRevision = null, privacyTimer = null, privacyChecking = false, privacyCheckQueued = false, privacyViewRevision = 0, privacyRecoveryEpoch = 0;
@@ -268,6 +274,7 @@ function specialtyChanged() {
 }
 
 function resetNavState(options = {}) {
+  protectedViewReady.value = false;
   cancelSessionReload();
   closePatientSwitchToast();
   carePlanNavController?.abort();carePlanNavigationEnabled.value=false;alertWorkflowNavigationEnabled.value=false;
@@ -339,6 +346,29 @@ const contextTabs = computed(() => {
   return labels[item.path] ? [{ ...item, label: labels[item.path], children: [] }, ...children] : children;
 });
 const defaultTabs = DEFAULT_WORKSPACE_TABS;
+// 页面复用了同一滚动窗口。只有主页面或模块页签切换才回顶，保留筛选、患者和锚点的定位。
+watch([() => route.path, () => route.query.tab], () => {
+  if (!route.hash) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}, { flush: 'post' });
+
+// 异步菜单加载、窄屏切换和直接访问子页时，仅移动导航自身的滚动条。
+watch([activeModule, contextTabs, isMobile, () => route.query.tab], () => {
+  const nav = document.querySelector('.workspace-sidebar .workspace-nav');
+  const item = nav?.querySelector('.workspace-nav__link.is-active');
+  if (item) {
+    const bounds = nav.getBoundingClientRect(), link = item.getBoundingClientRect();
+    if (link.top < bounds.top) nav.scrollTop += link.top - bounds.top;
+    else if (link.bottom > bounds.bottom) nav.scrollTop += link.bottom - bounds.bottom;
+  }
+  const tabs = document.querySelector('.workspace-tabs');
+  const active = tabs?.querySelector('a.is-active');
+  if (active) {
+    const bounds = tabs.getBoundingClientRect(), link = active.getBoundingClientRect();
+    if (link.left < bounds.left) tabs.scrollLeft += link.left - bounds.left;
+    else if (link.right > bounds.right) tabs.scrollLeft += link.right - bounds.right;
+  }
+}, { flush: 'post' });
+
 function isTabActive(item) {
   const target = router.resolve(item.path);
   if (target.path !== route.path) return false;
@@ -418,6 +448,7 @@ const loadUserMenus = async () => {
   if (!session.token) return;
   let identity = localStorage.getItem('userId');
   const epoch = ++menuRequestEpoch;
+  const initialViewKey = routerViewKey.value;
   const isCurrent = () => !appDisposed && epoch === menuRequestEpoch && isAuthSessionCurrent(session) && identity === localStorage.getItem('userId');
   menusLoading.value = true;
 
@@ -438,12 +469,37 @@ const loadUserMenus = async () => {
       };
       const allMenus = roleCodes.includes('admin') ? res.data.menus : res.data.menus.filter(menu => !adminOnlyMenu(menu));
       const profileIdentity = res.data.user?.id == null ? identity : String(res.data.user.id);
-      if (identity !== null && profileIdentity !== identity) return;
-      userInfo.value = res.data.user || {};
+      if (identity !== null && profileIdentity !== identity) {
+        navFreshRequired = true;
+        resetNavState({ localOnly: true });
+        menuLoadError.value = '账号信息已变化，请重新加载功能菜单。';
+        return;
+      }
+      const profile = res.data.user;
+      const menuPaths = allMenus.filter(menu => menu.menuPath).map(menu => menu.menuPath);
+      // 菜单刷新不等于重新登录。仅同步实际会写入且发生变化的资料，保留同一会话的在途请求。
+      const profileChanged = profile && (
+        profileIdentity !== identity ||
+        (profile.username && profile.username !== localStorage.getItem('username')) ||
+        (profile.realName != null && profile.realName !== localStorage.getItem('realName'))
+      );
+      // 首次挂载核对会话缓存，后续优先核对本页已加载的授权，避免其他标签刚更新的缓存掩盖变更。
+      const previous = userInfo.value.id == null ? readPermissionCache() : {
+        menuPaths: userMenus.value,
+        roleCodes: (userInfo.value.roles || []).map(role => role.roleCode)
+      };
+      const sameValues = (left, right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
+      const accessChanged = previous && (!sameValues(previous.menuPaths, menuPaths) || !sameValues(previous.roleCodes, roleCodes));
+      if (profileChanged || accessChanged) protectedViewReady.value = false;
+      userInfo.value = profile || {};
       if (res.data.roles) {
         userInfo.value.roles = res.data.roles;
       }
-      if (res.data.user) {
+      if (accessChanged) {
+        appPatientList.value = [];
+        resetLocalPatientContext();
+      }
+      if (profile && (profileChanged || accessChanged)) {
         const own = { token: session.token, actor: profileIdentity, revision: session.revision + 1, epoch };
         profileContinuation = own;
         try {
@@ -463,13 +519,13 @@ const loadUserMenus = async () => {
       }
       if (!isCurrent()) return;
       refreshCarePlanNavigation(session,identity);
-      // 资料保存已安全清空旧闭环会话；按当前修订重建路由子页，只重新读取，不恢复旧草稿或写入。
-      routerViewKey.value = `${getAuthSessionKey()}-${session.revision}`;
+      // 只替换本次资料或授权变化前的视图，保留等待期间由患者切换设置的新键。
+      if ((profileChanged || accessChanged) && routerViewKey.value === initialViewKey) {
+        routerViewKey.value = `${getAuthSessionKey()}-${session.revision}`;
+      }
 
-
-      const menuPaths = allMenus.filter(menu => menu.menuPath).map(menu => menu.menuPath);
       savePermissionCache({ menuPaths, menuNames: allMenus.map(menu => menu.menuName).filter(Boolean), roleCodes });
-      userMenus.value = menuPaths;
+      if (!sameValues(userMenus.value, menuPaths)) userMenus.value = menuPaths;
       // filteroutputonelevelMenu (parentId === 0)
       let topMenus = allMenus.filter(m =>
         m.parentId === 0 &&
@@ -558,17 +614,22 @@ const loadUserMenus = async () => {
         menuPaths: userMenus.value,
         roleCodes
       });
-      navFreshRequired = false;
-      // firsttimeslazyloadnavigationcompletebefore , route stillcan canYestemporarytime  /, cannotdatathisheavysettoward.
+      // 跳转完成前不挂载已失去访问权限的旧路由。
       const loadedIdentity = localStorage.getItem('userId');
       await router.isReady();
       if (!isCurrent() || loadedIdentity !== localStorage.getItem('userId')) return;
       const currentPath = route.fullPath || route.path;
       const authorizedEntry = resolveWorkspaceEntry(currentPath, menuPaths, roleCodes);
-      if (!route.meta.hideNav && authorizedEntry !== currentPath) router.replace(authorizedEntry || '/monitoring');
+      if (!route.meta.hideNav && authorizedEntry !== currentPath) {
+        await router.replace(authorizedEntry || '/monitoring');
+        if (!isCurrent()) return;
+      }
       await loadPatientList();
       if (!isCurrent()) return;
       await refreshSpecialtyScope();
+      if (!isCurrent() || route.meta.hideNav) return;
+      navFreshRequired = false;
+      protectedViewReady.value = true;
       void checkAccessContext();
     } else if (res.code === 401) {
       resetNavState();
@@ -578,14 +639,18 @@ const loadUserMenus = async () => {
     }
   } catch (error) {
     if (!isCurrent()) return;
-    console.error('加载用户菜单失败：', error);
+    const status = Number(error?.response?.status || error?.code);
+    console.error('menu_load_failed', { status: Number.isInteger(status) && status >= 400 && status <= 599 ? status : 0 });
     if (!localStorage.getItem('token')) {
       resetNavState();
       return;
     }
     systemMenu.value = null;
-    rawNavItems.value = navFreshRequired ? [] : getDefaultMenus();
-    menuLoadError.value = !navFreshRequired && readPermissionCache()
+    // 仅保留当前已核验的视图，首次加载或账号变化时等待用户重试。
+    const keepView = protectedViewReady.value && !navFreshRequired && !!readPermissionCache();
+    protectedViewReady.value = keepView;
+    rawNavItems.value = keepView ? getDefaultMenus() : [];
+    menuLoadError.value = keepView
       ? '功能菜单刷新失败，当前显示本次会话已验证的权限。'
       : '功能菜单加载失败，请重试。';
   } finally {
@@ -763,7 +828,10 @@ async function loadPatientList() {
 
     }
   } catch (e) {
-    console.error('加载患者列表失败。', e);
+    if (e?.code === 'ERR_CANCELED' || appDisposed || epoch !== patientRequestEpoch ||
+        !isAuthSessionCurrent(session) || identity !== localStorage.getItem('userId')) return;
+    const status = Number(e?.response?.status || e?.code);
+    console.error('patient_names_failed', { status: Number.isInteger(status) && status >= 400 && status <= 599 ? status : 0 });
   }
 }
 
@@ -858,6 +926,7 @@ watch(
   async (path, oldPath) => {
     mobileNavVisible.value = false;
     if (path === '/login') {
+      protectedViewReady.value = false;
       accountVisible.value = false;
       passwordVisible.value = false;
       searchVisible.value = false;

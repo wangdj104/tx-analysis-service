@@ -2,7 +2,7 @@
   <el-container class="dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-      <WorkspacePageHeader v-show="activeMenu !== 'ai'" :title="pageTitle" :description="pageSubtitle" eyebrow="健康照护 · 记录与管理">
+      <WorkspacePageHeader v-if="activeMenu !== 'ai'" :title="pageTitle" :description="pageSubtitle" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
           <template #actions>
             <div class="right">
@@ -239,7 +239,7 @@
       </div>
 
       <!-- AI analysis -->
-      <div v-show="activeMenu === 'ai'" v-loading="aiLoading" class="ai-page">
+      <div v-if="activeMenu === 'ai'" v-loading="aiLoading" class="ai-page" :aria-busy="aiLoading">
         <el-alert title="AI 分析结果仅供健康管理参考，不能替代医生诊断或治疗方案；如有不适请及时联系医护人员。" type="warning" :closable="false" show-icon class="ai-disclaimer" />
         <header class="ai-hero">
           <div class="ai-hero-top">
@@ -248,8 +248,8 @@
                 <el-icon :size="26"><Cpu /></el-icon>
               </div>
               <div class="ai-hero-copy">
-                <h2 class="ai-hero-title">AI 智能分析</h2>
-                <p class="ai-hero-desc">基于 DeepSeek 大模型，对透析数据进行专业医学解读。</p>
+                <h1 class="ai-hero-title">AI 健康分析</h1>
+                <p class="ai-hero-desc">开始分析后，系统会将所选患者的透析及相关健康数据发送至 DeepSeek，生成待审核的分析草稿。</p>
               </div>
             </div>
             <div class="ai-hero-filters">
@@ -267,24 +267,26 @@
               <el-icon :size="14"><Calendar /></el-icon>
               {{ timeRangeLabel }}
             </span>
-            <span class="ai-model-badge">DeepSeek</span>
+            <span v-if="currentPatientId" class="ai-model-badge">档案 #{{ currentPatientId }}</span>
           </div>
         </header>
 
-        <section class="ai-workspace">
+        <p v-if="!currentPatientId" role="status">请先选择患者，再开始分析或查看历史记录。</p>
+        <p v-else-if="!hasAiAccess()" role="status">当前账号无权使用 AI 分析。</p>
+        <section v-else class="ai-workspace">
           <div class="ai-toolbar">
             <div class="ai-toolbar-left">
               <span class="ai-toolbar-label">{{ showAiHistory ? '历史分析' : '分析报告' }}</span>
-              <span v-if="!showAiHistory && aiResult" class="ai-toolbar-hint">已生成，可保存或重新分析</span>
+              <span v-if="!showAiHistory && currentAiResult" class="ai-toolbar-hint">已生成，可保存或重新分析</span>
             </div>
             <div class="ai-toolbar-actions">
               <el-button v-if="currentAiResult && !showAiHistory" type="success" :loading="aiSaving" @click="handleSaveAnalysis">
                 保存分析
               </el-button>
-              <el-button :class="{ 'is-active': showAiHistory }" @click="toggleAiHistory">
+              <el-button :class="{ 'is-active': showAiHistory }" @click="toggleAiHistory" :disabled="aiLoading || aiSaving">
                 {{ showAiHistory ? '返回分析' : '历史记录' }}
               </el-button>
-              <el-button type="primary" @click="loadAiAnalysis" :loading="aiLoading" :disabled="showAiHistory">
+              <el-button type="primary" @click="loadAiAnalysis" :loading="aiLoading" :disabled="!canStartAi()">
                 <el-icon class="el-icon--left"><Cpu /></el-icon>
                 开始分析
               </el-button>
@@ -294,7 +296,11 @@
           <div class="ai-body">
             <!-- historyrecordlist -->
             <div v-if="showAiHistory" class="ai-history-panel">
-              <div v-if="aiHistory.length === 0" class="ai-history-empty">
+              <p v-if="historyLoading" role="status">正在加载历史分析…</p>
+              <div v-else-if="historyUnavailable" class="ai-history-empty">
+                <el-button @click="loadAiHistory">重新加载历史分析</el-button>
+              </div>
+              <div v-else-if="aiHistory.length === 0" class="ai-history-empty">
                 <el-empty description="暂无保存的分析记录">
                   <template #description>
                     <p class="ai-empty-title">暂无历史记录</p>
@@ -353,7 +359,7 @@
                   <li><el-icon :size="16"><ScaleToOriginal /></el-icon><span>干体重调整建议</span></li>
                   <li><el-icon :size="16"><Document /></el-icon><span>可保存历史，便于对比</span></li>
                 </ul>
-                <el-button type="primary" size="large" @click="loadAiAnalysis" :loading="aiLoading">
+                <el-button type="primary" size="large" @click="loadAiAnalysis" :loading="aiLoading" :disabled="!canStartAi()">
                   立即分析
                 </el-button>
               </div>
@@ -688,6 +694,8 @@ import {
 } from '@/api/dialysis.js';
 import { getPatientNames } from '@/api/patient';
 import { useCurrentPatient } from '@/composables/useCurrentPatient';
+import { readPermissionCache } from '@/utils/authSession';
+import { canAccessWorkspace } from '@/utils/workspaceAccess';
 import { analyzeDialysis, saveAnalysis, listHistory, deleteAnalysis } from '@/api/ai.js';
 import DialysisTextImport from '@/components/DialysisTextImport.vue';
 import TimeScopeFilter from '@/components/TimeScopeFilter.vue';
@@ -746,6 +754,19 @@ const aiResult = ref('');
 const currentAiResult = ref(null);
 const aiHistory = ref([]);
 const showAiHistory = ref(false);
+const historyLoading = ref(false);
+const historyUnavailable = ref(false);
+let analysisController = null;
+
+function hasAiAccess() {
+  const permissions = readPermissionCache();
+  return !!permissions && canAccessWorkspace('/dialysis?tab=ai', permissions.menuPaths, permissions.roleCodes);
+}
+
+function canStartAi() {
+  return !disposed && activeMenu.value === 'ai' && !!currentPatientId.value && !!currentTimeValue.value
+    && !aiLoading.value && !aiSaving.value && !showAiHistory.value && hasAiAccess();
+}
 
 const pageTitle = computed(() => {
   if (activeMenu.value === 'data') return '透析记录';
@@ -1347,6 +1368,9 @@ function clearStats() {
 function invalidateView() {
   viewEpoch++;
   records.value = []; listFilterOverride.value = ''; clearStats();
+  analysisController?.abort();
+  analysisController = null;
+  historyLoading.value = false; historyUnavailable.value = false;
   aiResult.value = ''; currentAiResult.value = null; analysisContext = null; aiHistory.value = []; showAiHistory.value = false;
   loading.value = false; chartLoading.value = false; aiLoading.value = false;
   activeAnalysisSave = null; aiSaving.value = false;
@@ -1434,7 +1458,9 @@ async function loadPatientList() {
       patientList.value = res.data || [];
     }
   } catch (e) {
-    if (!disposed) console.error('Failed to load patients', e);
+    if (disposed || e?.code === 'ERR_CANCELED') return;
+    const status = Number(e?.response?.status || e?.code);
+    console.error('patient_names_failed', { status: Number.isInteger(status) && status >= 400 && status <= 599 ? status : 0 });
   }
 }
 
@@ -1594,43 +1620,40 @@ function onTimeTypeChange() {
 }
 
 function onTimeChange() {
+  if (activeMenu.value === 'ai') return;
   loadData();
   if (activeMenu.value === 'analysis') loadStats();
-  if (activeMenu.value === 'ai') loadAiAnalysis();
 }
 
+// 生成分析会调用外部服务。进入页面、切换患者和调整时间范围时只重置视图，等待用户明确点击。
 async function loadAiAnalysis() {
+  if (!canStartAi()) return;
   const request = beginRequest('analysis');
+  analysisController = new AbortController();
   currentAiResult.value = null; analysisContext = null; aiResult.value = '';
-  if (disposed) return;
   aiLoading.value = true;
   try {
-    if (!currentPatientId.value) {
-      aiResult.value = '请先选择患者，再进行 AI 分析。';
-      currentAiResult.value = null;
+    const res = await analyzeDialysis(request.timeType, request.timeValue, request.patientId, analysisController.signal);
+    if (!isRequestCurrent(request) || !hasAiAccess()) return;
+    if (res.code !== 200 || !res.data?.rawText?.trim()) {
+      ElMessage.warning('未返回有效的分析内容。');
       return;
     }
-    const res = await analyzeDialysis(request.timeType, request.timeValue, request.patientId);
-    if (!isRequestCurrent(request)) return;
-    if (res.code === 200) {
-      currentAiResult.value = res.data;
-      analysisContext = request;
-      aiResult.value = res.data?.rawText || '';
-    } else {
-      aiResult.value = '分析失败：' + (res.msg || '未知错误');
-      currentAiResult.value = null;
-    }
+    currentAiResult.value = res.data;
+    analysisContext = request;
+    aiResult.value = res.data.rawText;
   } catch {
-    if (!isRequestCurrent(request)) return;
-    currentAiResult.value = null; analysisContext = null; aiResult.value = '分析失败，请重试。';
-    ElMessage.error('分析失败，请重试。');
+    // 公共请求层已提示失败，取消的请求无需再次提示，也不能当作报告展示。
   } finally {
-    if (isRequestCurrent(request)) aiLoading.value = false;
+    if (isRequestCurrent(request)) {
+      analysisController = null;
+      aiLoading.value = false;
+    }
   }
 }
 
 async function handleSaveAnalysis() {
-  if (aiSaving.value || !currentAiResult.value || !analysisContext || !isRequestCurrent(analysisContext)) return;
+  if (!hasAiAccess() || aiSaving.value || !currentAiResult.value || !analysisContext || !isRequestCurrent(analysisContext)) return;
   const context = analysisContext;
   if (!currentPatientId.value) {
     ElMessage.warning('请先选择患者。');
@@ -1675,33 +1698,36 @@ async function handleSaveAnalysis() {
       ElMessage.error(res.msg || '保存失败');
     }
   } catch {
-    if (isRequestCurrent(context) && activeAnalysisSave === operation) ElMessage.error('保存失败');
+    // 保存失败由公共请求层提示，保留报告以便用户核对。
   } finally {
     if (activeAnalysisSave === operation) { activeAnalysisSave = null; aiSaving.value = false; }
   }
 }
 
 async function loadAiHistory() {
+  if (disposed || activeMenu.value !== 'ai' || !currentPatientId.value || !hasAiAccess()) return;
   const request = beginRequest('history');
-  if (disposed) return;
+  historyLoading.value = true;
+  historyUnavailable.value = false;
+  aiHistory.value = [];
   try {
-    if (!currentPatientId.value) {
-      aiHistory.value = [];
+    const res = await listHistory(request.timeType, request.timeValue, request.patientId);
+    if (!isRequestCurrent(request) || !hasAiAccess()) return;
+    if (res.code !== 200 || !Array.isArray(res.data)
+        || res.data.some(item => Number(item?.patientId) !== Number(request.patientId))) {
+      historyUnavailable.value = true;
       return;
     }
-    const res = await listHistory(request.timeType, request.timeValue, request.patientId);
-    if (!isRequestCurrent(request)) return;
-    if (res.code === 200) {
-      aiHistory.value = Array.isArray(res.data) ? res.data : [];
-    }
-  } catch (e) {
-    if (!isRequestCurrent(request)) return;
-    aiHistory.value = [];
-    console.error('loadhistoryfailed', e);
+    aiHistory.value = res.data;
+  } catch {
+    if (isRequestCurrent(request)) historyUnavailable.value = true;
+  } finally {
+    if (isRequestCurrent(request)) historyLoading.value = false;
   }
 }
 
 function toggleAiHistory() {
+  if (disposed || activeMenu.value !== 'ai' || !currentPatientId.value || !hasAiAccess() || aiLoading.value || aiSaving.value) return;
   showAiHistory.value = !showAiHistory.value;
   if (showAiHistory.value) {
     loadAiHistory();
@@ -1709,12 +1735,15 @@ function toggleAiHistory() {
 }
 
 function viewHistoryItem(item) {
+  if (!hasAiAccess() || !showAiHistory.value || !aiHistory.value.includes(item) || Number(item.patientId) !== Number(currentPatientId.value)) return;
+  analysisContext = null;
   aiResult.value = item.analysisContent;
   currentAiResult.value = null;
   showAiHistory.value = false;
 }
 
 async function handleDeleteAnalysis(id) {
+  if (!hasAiAccess() || !showAiHistory.value || !aiHistory.value.some(item => item.id === id)) return;
   const key = 'analysis:' + id;
   if (disposed || !currentPatientId.value || rowOperations.has(key)) return;
   const context = captureContext();
@@ -1729,7 +1758,7 @@ async function handleDeleteAnalysis(id) {
       ElMessage.error(res.msg || '删除失败');
     }
   } catch {
-    if (isContextCurrent(context)) ElMessage.error('删除失败');
+    // 公共请求层统一提示删除失败。
   } finally {
     rowOperations.delete(key);
   }
@@ -1880,8 +1909,7 @@ function syncActiveMenuFromRoute() {
 function loadActiveView() {
   if (disposed || !currentPatientId.value) return;
   if (activeMenu.value === 'analysis') loadStats();
-  else if (activeMenu.value === 'ai') loadAiAnalysis();
-  else loadData();
+  else if (activeMenu.value === 'data') loadData();
 }
 watch(() => route.query.tab, () => {
   invalidateView();
@@ -1915,9 +1943,7 @@ onMounted(() => {
   window.addEventListener('resize', checkMobile);
   syncActiveMenuFromRoute();
   loadPatientList();
-  loadData();
-  if (activeMenu.value === 'analysis') loadStats();
-  if (activeMenu.value === 'ai') loadAiAnalysis();
+  loadActiveView();
 });
 
 onUnmounted(() => {

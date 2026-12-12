@@ -1,4 +1,7 @@
 const copy = {
+  "noAppointmentStorage": "当前环境尚未启用预约跟进记录。",
+  "noAppointmentAccess": "当前账号无权查看该成员的预约。",
+  "ACCESS_DENIED": "当前账号无权查看该成员的预约。",
   "recordsSeparate": "各类记录分别核对，不合并统计；打开时按当前权限读取。",
   "attendanceRecords": "到诊报告",
   "physicianRecords": "医生记录",
