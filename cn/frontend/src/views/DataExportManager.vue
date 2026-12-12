@@ -74,7 +74,7 @@ import { useCurrentPatient } from '@/composables/useCurrentPatient';
 import { useMenuPermission } from '@/composables/useMenuPermission';
 
 const { currentPatientId, currentPatientName } = useCurrentPatient();
-const { hasMenu, hasMenuName } = useMenuPermission();
+const { hasMenu } = useMenuPermission();
 const showCareExecution = ref(false);
 const exporting = ref(false);
 const formRef = ref(null);
@@ -83,28 +83,27 @@ const formRef = ref(null);
 const dataTypeOptions = computed(() => {
   const options = [];
 
-  // Dialysis Records: needneedDialysisMenuPermission
   if (hasMenu('/dialysis')) {
     options.push({ label: '透析记录', value: 'dialysis' });
   }
   // Blood Pressure Pattern Analysis
-  if (hasMenuName('血压模式分析') || hasMenuName('Blood Pressure Pattern Analysis')) {
+  if (hasMenu('/health-analysis?tab=bp-pattern')) {
     options.push({ label: '血压模式分析', value: 'bp_analysis' });
   }
   // Nutrition Diary
-  if (hasMenuName('营养日记') || hasMenuName('Nutrition Diary')) {
+  if (hasMenu('/health-analysis?tab=nutrition')) {
     options.push({ label: '营养日记', value: 'nutrition' });
   }
   // Complication Tracking
-  if (hasMenuName('并发症跟踪') || hasMenuName('Complication Tracking')) {
+  if (hasMenu('/health-analysis?tab=complication')) {
     options.push({ label: '并发症记录', value: 'complication' });
   }
-  // medicationrecord: needneedMedicationmanagementPermission
+
   if (hasMenu('/medication')) {
     options.push({ label: '用药记录', value: 'medication' });
   }
-  // Blood GlucoseBlood Pressurerecord
-  if (hasMenuName('血压血糖记录') || hasMenuName('Blood GlucoseBlood Pressurerecord')) {
+
+  if (hasMenu('/bp-self-monitor')) {
     options.push({ label: '血压血糖记录', value: 'bp_self_monitor' });
   }
   return options;

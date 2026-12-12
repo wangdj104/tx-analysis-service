@@ -26,7 +26,7 @@ public class ReminderCheckTask {
         try {
             medicationReminderService.checkAndTriggerReminders();
         } catch (Exception e) {
-            log.error("Medication reminder check failed: {}", e.getMessage());
+            log.error("执行用药提醒定时检查失败", e);
         }
     }
 }

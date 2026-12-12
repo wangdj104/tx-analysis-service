@@ -10,9 +10,17 @@ import java.util.Map;
 public class FamilyBackupController {
     @Autowired private FamilyBackupService backup;
     @ModelAttribute public void questionPrivacy(javax.servlet.http.HttpServletResponse response){response.setHeader("Cache-Control","no-store, private");response.setHeader("Pragma","no-cache");}
-    @GetMapping public ResponseEntity<byte[]> download()throws Exception{return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=family-health-backup.zip").contentType(MediaType.APPLICATION_OCTET_STREAM).body(backup.exportArchive());}
-    @PostMapping("/preview") public Result<Map<String,Object>>preview(@RequestParam MultipartFile file)throws Exception{return Result.ok(backup.preview(file.getBytes()));}
-    @PostMapping("/restore") public Result<Map<String,Object>>restore(@RequestParam MultipartFile file)throws Exception{return Result.ok(backup.restore(file.getBytes()));}
+    /** 导出可读取的完整家庭档案，指定成员时仅导出该成员。 */
+    @GetMapping public ResponseEntity<byte[]> download(@RequestParam(required=false) Long patientId)throws Exception{
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=family-health-backup.zip")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM).body(backup.exportArchive(patientId));
+    }
+    private byte[] readFile(MultipartFile file)throws java.io.IOException{
+        FamilyBackupService.requireArchiveSize(file.getSize(),true);
+        return file.getBytes();
+    }
+    @PostMapping("/preview") public Result<Map<String,Object>>preview(@RequestParam MultipartFile file)throws Exception{return Result.ok(backup.preview(readFile(file)));}
+    @PostMapping("/restore") public Result<Map<String,Object>>restore(@RequestParam MultipartFile file)throws Exception{return Result.ok(backup.restore(readFile(file)));}
     @ExceptionHandler(org.familyhealthcare.service.visitquestion.VisitQuestionFailure.class)
     public org.springframework.http.ResponseEntity<Result<Map<String,Object>>> questionFailure(org.familyhealthcare.service.visitquestion.VisitQuestionFailure failure){
         Result<Map<String,Object>> result=Result.error(failure.getStatus(),"问题记录当前不可读取，请检查权限或缩小读取范围后重试；原始内容未被截断");result.setData(java.util.Collections.singletonMap("errorCode",failure.getErrorCode()));

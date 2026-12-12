@@ -1938,7 +1938,7 @@
       "name": "sys_role_menu"
     },
     {
-      "declaration": "CREATE TABLE IF NOT EXISTS `patient` (\n  `id` BIGINT NOT NULL AUTO_INCREMENT,\n  `user_id` BIGINT DEFAULT NULL,\n  `name` VARCHAR(50) NOT NULL,\n  `gender` VARCHAR(10),\n  `birth_date` DATE,\n  `id_card` VARCHAR(18),\n  `phone` VARCHAR(20),\n  `address` VARCHAR(200),\n  `emergency_contact` VARCHAR(50),\n  `emergency_phone` VARCHAR(20),\n  `medical_history` TEXT,\n  `remark` VARCHAR(500),\n  `status` INT DEFAULT 1,\n  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,\n  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  `deleted` INT DEFAULT 0,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_user_patient_name` (`user_id`, `name`),\n  KEY `idx_status` (`status`),\n  KEY `idx_user_id` (`user_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+      "declaration": "CREATE TABLE IF NOT EXISTS `patient` (\n  `id` BIGINT NOT NULL AUTO_INCREMENT,\n  `user_id` BIGINT DEFAULT NULL,\n  `name` VARCHAR(50) NOT NULL,\n  `gender` VARCHAR(10),\n  `birth_date` DATE,\n  `id_card` VARCHAR(18),\n  `phone` VARCHAR(20),\n  `address` VARCHAR(200),\n  `emergency_contact` VARCHAR(50),\n  `emergency_phone` VARCHAR(20),\n  `medical_history` TEXT,\n  `remark` VARCHAR(500),\n  `status` INT DEFAULT 1,\n  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,\n  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  `deleted` INT DEFAULT 0,\n  `active_name_guard` TINYINT GENERATED ALWAYS AS (IF(COALESCE(`deleted`, 0) = 0, 1, NULL)) STORED,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_user_patient_name` (`user_id`, `name`, `active_name_guard`),\n  KEY `idx_status` (`status`),\n  KEY `idx_user_id` (`user_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
       "expectedCharset": "utf8mb4",
       "expectedCollation": "utf8mb4_general_ci",
       "expectedEngine": "InnoDB",
@@ -6044,6 +6044,21 @@
           "numeric_precision": null,
           "numeric_scale": null,
           "datetime_precision": null
+        },
+        {
+          "column_name": "active_name_guard",
+          "ordinal_position": 17,
+          "data_type": "tinyint",
+          "column_type": "tinyint",
+          "is_nullable": "YES",
+          "column_default": null,
+          "extra": "STORED GENERATED",
+          "character_set_name": null,
+          "collation_name": null,
+          "character_maximum_length": null,
+          "numeric_precision": null,
+          "numeric_scale": null,
+          "datetime_precision": null
         }
       ],
       "keys": [
@@ -6059,7 +6074,8 @@
           "unique": true,
           "columns": [
             "user_id",
-            "name"
+            "name",
+            "active_name_guard"
           ]
         },
         {
@@ -20827,6 +20843,12 @@
     },
     {
       "phase": "prerequisite",
+      "reason": "COLUMN:patient.active_name_guard",
+      "sql": "SELECT CASE WHEN ((SELECT COUNT(*) FROM information_schema.columns WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY column_name='active_name_guard' AND ordinal_position=17 AND BINARY data_type='tinyint' AND BINARY is_nullable='YES' AND character_set_name IS NULL AND collation_name IS NULL AND character_maximum_length IS NULL AND datetime_precision IS NULL AND LOWER(column_type) REGEXP '^tinyint(\\\\([0-9]+\\\\))?$' AND column_default IS NULL AND BINARY extra='STORED GENERATED')=1) THEN 1 ELSE 0 END AS compatible",
+      "table": "patient"
+    },
+    {
+      "phase": "prerequisite",
       "reason": "INDEX:patient.PRIMARY",
       "sql": "SELECT CASE WHEN ((SELECT COUNT(*) FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='PRIMARY')=1 AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='PRIMARY' AND seq_in_index=1 AND BINARY column_name='id' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE')) THEN 1 ELSE 0 END AS compatible",
       "table": "patient"
@@ -20834,7 +20856,7 @@
     {
       "phase": "prerequisite",
       "reason": "INDEX:patient.uk_user_patient_name",
-      "sql": "SELECT CASE WHEN ((SELECT COUNT(*) FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name')=2 AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name' AND seq_in_index=1 AND BINARY column_name='user_id' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE') AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name' AND seq_in_index=2 AND BINARY column_name='name' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE')) THEN 1 ELSE 0 END AS compatible",
+      "sql": "SELECT CASE WHEN ((SELECT COUNT(*) FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name')=3 AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name' AND seq_in_index=1 AND BINARY column_name='user_id' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE') AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name' AND seq_in_index=2 AND BINARY column_name='name' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE') AND EXISTS(SELECT 1 FROM information_schema.statistics WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='patient' AND BINARY index_name='uk_user_patient_name' AND seq_in_index=3 AND BINARY column_name='active_name_guard' AND non_unique=0 AND sub_part IS NULL AND collation='A' AND index_type='BTREE')) THEN 1 ELSE 0 END AS compatible",
       "table": "patient"
     },
     {
@@ -28933,6 +28955,12 @@
       "reason": "COLUMN:patient.deleted",
       "kind": "COLUMN",
       "identity": "patient.deleted",
+      "table": "patient"
+    },
+    {
+      "reason": "COLUMN:patient.active_name_guard",
+      "kind": "COLUMN",
+      "identity": "patient.active_name_guard",
       "table": "patient"
     },
     {

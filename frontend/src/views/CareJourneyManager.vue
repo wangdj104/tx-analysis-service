@@ -13,6 +13,26 @@
       <article v-for="note in sourceFocus.state.record?.annotations || []" :key="note.id"><p>{{note.doctor_name}} · {{note.created_at}}</p><p>{{note.annotation}}</p></article>
     </section>
     <section v-if="visitFocus.attempted"><p v-if="!visitFocus.value" role="alert">{{visitText('unavailable')}}</p><VisitDispositionPanel v-else ref="visitPanel" :patient-id="visitFocus.value.patientId" :source-id="visitFocus.value.sourceId" /></section>
+    <label class="section-picker" v-if="!focusedMode && !visitFocus.attempted">
+      <span>Section</span>
+      <select :value="tab" @change="pickSection">
+        <optgroup label="Care services">
+          <option value="appointments">Appointments & visits</option>
+          <option value="consultation">Remote consultation</option>
+          <option value="recovery">Inpatient & recovery</option>
+          <option value="emergency">Emergency</option>
+        </optgroup>
+        <optgroup label="Health records">
+          <option value="measurements">Measurements</option>
+          <option value="specialty">Children & maternity</option>
+          <option value="mental">Mental health</option>
+        </optgroup>
+        <optgroup label="Workspace">
+          <option value="privacy">Privacy & access</option>
+          <option value="operations" v-if="isDoctor">Operations</option>
+        </optgroup>
+      </select>
+    </label>
     <el-tabs v-if="!focusedMode && !visitFocus.attempted" v-model="tab" class="journey-tabs" :before-leave="beforeTabLeave">
       <el-tab-pane label="Measurements" name="measurements">
         <TrustedMeasurementTrend v-if="tab==='measurements' && !focusedMode" ref="trustedTrend" :patient-id="currentPatientId" :patient-name="currentPatientName" initial-source-type="HEALTH_MEASUREMENT" @changed="loadMeasurements" />
@@ -198,6 +218,13 @@ function nurseStorageChanged(event){if(event.key==null||AUTH_STORAGE_KEYS.includ
 const grantModuleOptions=[{value:'CARE_PLAN',label:'Collaboration care plans'},{value:'MEASUREMENTS',label:'Measurements'},{value:'APPOINTMENTS',label:'Appointments'},{value:'VISITS',label:'Visit summaries'},{value:'MEDICATION',label:'Medication'},{value:'CONSULTATION',label:'Consultations'},{value:'TREATMENT',label:'Treatment plans'},{value:'REHAB',label:'Recovery'},{value:'EMERGENCY',label:'Emergency'},{value:'SPECIALTY',label:'Child and maternity'},{value:'MENTAL',label:'Mental health'},{value:'MEDICAL',label:'Medical records'},{value:'DIALYSIS',label:'Dialysis'}]
 const metricOptions=[{label:'Blood pressure',value:'BP'},{label:'Blood glucose',value:'GLUCOSE'},{label:'Blood oxygen',value:'SPO2'},{label:'Weight',value:'WEIGHT'},{label:'Heart rate',value:'HEART_RATE'},{label:'Temperature',value:'TEMPERATURE'},{label:'Custom',value:'CUSTOM'}]
 function syncTab(name){if(!allowedTabs.includes(name))return;const query={...route.query,tab:name};if(name!=='consultation')delete query.consultationId;if(JSON.stringify(query)===JSON.stringify(route.query))return;return router.replace({query})}
+async function pickSection(event) {
+  const picker = event.target
+  const next = picker.value
+  // 先显示当前栏目，待确认离开和路由更新成功后再跟随 tab 切换。
+  picker.value = tab.value
+  await beforeTabLeave(next)
+}
 async function beforeTabLeave(name){if(visitPanel.value?.protectNavigation()===false||appointmentPanel.value?.protectNavigation()===false||appointmentDetailPanel.value?.protectNavigation()===false)return false;if(name===tab.value)return true;const failure=await syncTab(name);return !failure&&tab.value===name}
 function pid(){if(!currentPatientId.value)throw new Error('Select a patient first.');return currentPatientId.value}
 async function safely(action,message='Saved',isCurrent=null){if(busy.value)return;try{busy.value=true;const result=await action();if(!isCurrent||(isCurrent()&&result!==false))ElMessage.success(message)}catch(e){if(isCurrent&&!isCurrent())return;if(e.validation)ElMessage.warning(e.message);else if(e.message==='Select a patient first.')ElMessage.warning(e.message)}finally{busy.value=false}}

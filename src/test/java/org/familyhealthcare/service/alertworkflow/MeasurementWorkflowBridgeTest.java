@@ -109,9 +109,9 @@ class MeasurementWorkflowBridgeTest {
 
     @Test void historicalImportStaysUntrackedUntilExplicitAdoptionAndRejectsForgedWorkflowMetadata() {
         org.familyhealthcare.service.ClinicalImportService importer=new org.familyhealthcare.service.ClinicalImportService();ReflectionTestUtils.setField(importer,"scope",mock(DataScopeHelper.class));
-        // 明确的 H2 夹具兼容：仅本例扩列；元数据是固定的五查询合成响应，非 MySQL 证明。
-        h.db.jdbc.execute("ALTER TABLE bp_self_monitor_record ALTER COLUMN record_time VARCHAR(15)");
-        h.db.jdbc.execute("ALTER TABLE bp_self_monitor_record ADD import_facts_json VARCHAR(4096)");
+        // H2 已从当前初始化脚本建表，直接核对两列，避免重复加列掩盖结构差异。
+        assertDoesNotThrow(() -> h.db.jdbc.queryForList("SELECT record_time,import_facts_json FROM bp_self_monitor_record WHERE 1=0"));
+        // 以下元数据仅模拟五次查询，不代表真实 MySQL 已执行。
         org.springframework.jdbc.core.JdbcTemplate metadata=mock(org.springframework.jdbc.core.JdbcTemplate.class);
         List<List<Map<String,Object>>> syntheticSchema=Arrays.asList(
 Arrays.asList(

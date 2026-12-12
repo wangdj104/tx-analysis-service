@@ -11,7 +11,7 @@ export const saveStock = data => request({ url: '/care/stock', method: 'post', d
 export const purchaseStock = data => request({ url: '/care/stock/purchase', method: 'post', data })
 export const getStockHistory = (patientId,medicationId) => request({ url: '/care/stock/history', params: { patientId,medicationId } })
 export const quickVitals = data => request({ url: '/care/quick-vitals', method: 'post', data })
-export const downloadBackup = () => request({ url: '/care/backup', responseType: 'blob', timeout: 180000 })
+export const downloadBackup = patientId => request({ url: '/care/backup', params: patientId == null ? {} : { patientId }, responseType: 'blob', timeout: 180000 })
 const uploadBackup = (url,file) => { const data=new FormData();data.append('file',file);return request({ url,method:'post',data,timeout:180000 }) }
 export const previewBackup = file => uploadBackup('/care/backup/preview',file)
 export const restoreBackup = file => uploadBackup('/care/backup/restore',file)

@@ -38,33 +38,32 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
         Long userId = dataScopeHelper.requireUserId();
 
         List<DialysisRecord> records = dialysisRecordService.listByFilter(timeType, timeValue, patientId);
-        if (records == null || records.isEmpty()) throw new IllegalStateException("this WeekNoneDialysisdata");
+        if (records == null || records.isEmpty()) throw new IllegalArgumentException(text("No dialysis records for this period.", "所选时段没有透析记录。"));
 
-        // collecthas validBPdata
+        // 单项平均值可独立统计，相关性只使用同次透析同时记录的增重和收缩压。
         List<Integer> systolicList = new ArrayList<>();
         List<Integer> diastolicList = new ArrayList<>();
         List<BigDecimal> weightGainList = new ArrayList<>();
         List<BigDecimal> ufAmountList = new ArrayList<>();
-        int orthostaticCount = 0;
+        List<Integer> pairedSystolic = new ArrayList<>();
         int lowBpCount = 0;
         int highBpCount = 0;
 
-        DialysisRecord prevRecord = null;
         for (DialysisRecord r : records) {
             if (r.getSystolicBp() != null) {
                 systolicList.add(r.getSystolicBp());
                 if (r.getSystolicBp() < 90) lowBpCount++;
                 if (r.getSystolicBp() > 140) highBpCount++;
-                // orthostatic hypotensionBlood Pressuretest: Systolic Pressurelowerimage>20mmHg
-                if (prevRecord != null && prevRecord.getSystolicBp() != null &&
-                        (prevRecord.getSystolicBp() - r.getSystolicBp()) > 20) {
-                    orthostaticCount++;
+                if (r.getWeightGain() != null && !"INCOMPLETE".equals(r.getRecordType())) {
+                    weightGainList.add(r.getWeightGain());
+                    pairedSystolic.add(r.getSystolicBp());
                 }
             }
             if (r.getDiastolicBp() != null) diastolicList.add(r.getDiastolicBp());
-            if (r.getWeightGain() != null) weightGainList.add(r.getWeightGain());
             if (r.getUfAmount() != null) ufAmountList.add(r.getUfAmount());
-            prevRecord = r;
+        }
+        if (systolicList.isEmpty() && diastolicList.isEmpty()) {
+            throw new IllegalArgumentException(text("No blood pressure readings for this period.", "所选时段没有血压读数。"));
         }
 
         BpPatternAnalysis analysis = new BpPatternAnalysis();
@@ -89,9 +88,11 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
             double avgDia = diastolicList.stream().mapToInt(i -> i).average().orElse(0);
             analysis.setAvgDiastolic(BigDecimal.valueOf(avgDia).setScale(1, RoundingMode.HALF_UP));
         }
-        analysis.setOrthostaticCount(orthostaticCount);
-        analysis.setLowBpCount(lowBpCount);
-        analysis.setHighBpCount(highBpCount);
+        // 每次透析只有单次血压，不能据此判断体位变化，保留空值。
+        if (!systolicList.isEmpty()) {
+            analysis.setLowBpCount(lowBpCount);
+            analysis.setHighBpCount(highBpCount);
+        }
 
         // Average ultrafiltration volume
         if (!ufAmountList.isEmpty()) {
@@ -99,14 +100,15 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
             analysis.setAvgUfAmount(BigDecimal.valueOf(avgUf).setScale(2, RoundingMode.HALF_UP));
         }
 
-        // Pearsonrelatedcoefficient: Weightgrowth andSystolic Pressure
-        if (!weightGainList.isEmpty() && !systolicList.isEmpty() &&
-                weightGainList.size() == systolicList.size()) {
-            double correlation = calculatePearsonCorrelation(weightGainList, systolicList);
-            analysis.setCorrelationWeightGainBp(BigDecimal.valueOf(correlation).setScale(3, RoundingMode.HALF_UP));
-        }
+        analysis.setCorrelationWeightGainBp(calculatePearsonCorrelation(weightGainList, pairedSystolic));
+        analysis.setAnalysisSummary(summaryFor(analysis));
+        baseMapper.insert(analysis);
+        return analysis;
+    }
 
-        // generateanalysissummary
+    private String summaryFor(BpPatternAnalysis analysis) {
+        int lowBpCount = analysis.getLowBpCount() == null ? 0 : analysis.getLowBpCount();
+        int highBpCount = analysis.getHighBpCount() == null ? 0 : analysis.getHighBpCount();
         StringBuilder summary = new StringBuilder();
         if (analysis.getAvgSystolic() != null) {
             summary.append(text("Average systolic pressure ", "平均收缩压 ")).append(analysis.getAvgSystolic()).append(text(" mmHg, ", " mmHg，"));
@@ -115,18 +117,14 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
         if (analysis.getStdDeviation() != null && analysis.getStdDeviation().compareTo(BigDecimal.valueOf(15)) > 0) {
             summary.append(text("Blood pressure variability is relatively high (standard deviation ", "血压变异较大（标准差 ")).append(analysis.getStdDeviation()).append(text("); review is needed. ", "），需要关注。"));
         }
-        if (orthostaticCount > 0) summary.append(text("Orthostatic hypotension during dialysis: ", "透析中体位性低血压：")).append(orthostaticCount).append(text(" occurrences. ", " 次。"));
         if (lowBpCount > 0) summary.append(text("Low blood pressure (<90): ", "低血压（<90）：")).append(lowBpCount).append(text(" occurrences. ", " 次。"));
         if (highBpCount > 0) summary.append(text("High blood pressure (>140): ", "高血压（>140）：")).append(highBpCount).append(text(" occurrences. ", " 次。"));
-        analysis.setAnalysisSummary(summary.toString());
-
-        baseMapper.insert(analysis);
-        return analysis;
+        return summary.toString();
     }
 
-    private double calculatePearsonCorrelation(List<BigDecimal> x, List<Integer> y) {
+    private BigDecimal calculatePearsonCorrelation(List<BigDecimal> x, List<Integer> y) {
         int n = Math.min(x.size(), y.size());
-        if (n < 2) return 0;
+        if (n < 2) return null;
         double sumX = 0, sumY = 0;
         for (int i = 0; i < n; i++) { sumX += x.get(i).doubleValue(); sumY += y.get(i); }
         double meanX = sumX / n, meanY = sumY / n;
@@ -138,8 +136,8 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
             varX += dx * dx;
             varY += dy * dy;
         }
-        if (varX == 0 || varY == 0) return 0;
-        return covXY / Math.sqrt(varX * varY);
+        if (varX == 0 || varY == 0) return null;
+        return BigDecimal.valueOf(covXY / Math.sqrt(varX * varY)).setScale(3, RoundingMode.HALF_UP);
     }
 
     @Override
@@ -148,8 +146,21 @@ public class BpPatternAnalysisServiceImpl extends ServiceImpl<BpPatternAnalysisM
         Long userId = dataScopeHelper.requireUserId();
         com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<BpPatternAnalysis> qw = new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
         if (!CurrentUserUtil.isAdmin()) dataScopeHelper.applyUserScope(qw);
-        qw.eq("patient_id", patientId).orderByDesc("analysis_date");
-        return baseMapper.selectList(qw);
+        qw.eq("patient_id", patientId).orderByDesc("analysis_date", "id");
+        List<BpPatternAnalysis> rows = baseMapper.selectList(qw);
+        for (BpPatternAnalysis row : rows) {
+            // 旧版始终写入体位性计数，跨日推断和错位配对的结果都不再展示，不回写历史数据。
+            if (row.getOrthostaticCount() != null) {
+                row.setOrthostaticCount(null);
+                row.setCorrelationWeightGainBp(null);
+                row.setAnalysisSummary(summaryFor(row));
+            }
+            if (row.getAvgSystolic() == null) {
+                row.setLowBpCount(null);
+                row.setHighBpCount(null);
+            }
+        }
+        return rows;
     }
 
     @Override

@@ -1,19 +1,19 @@
 /* Appearance is personal; clinical red/amber/green meanings never follow the accent. */
 :root {
   color-scheme: light;
-  --page: var(--platform-page-bg, #f7f8f2);
+  --page: var(--platform-page-bg, #f5f8f7);
   --paper: #ffffff;
-  --surface-subtle: #f5f7ef;
-  --surface-hover: #edf2e5;
-  --ink-950: #2d412b;
-  --ink-800: #40533a;
-  --ink-700: #51624a;
-  --ink-500: #5f7055;
-  --ink-400: #607355;
-  --line: #dfe6d8;
-  --line-soft: #edf0e6;
-  --line-strong: #cbd6c1;
-  --control-border: #809172;
+  --surface-subtle: #f3f8f6;
+  --surface-hover: #e7f2ed;
+  --ink-950: #20332d;
+  --ink-800: #354d43;
+  --ink-700: #4a6157;
+  --ink-500: #60736c;
+  --ink-400: #60736c;
+  --line: #d9e5df;
+  --line-soft: #e9f0ed;
+  --line-strong: #c4d5cc;
+  --control-border: #728e81;
   --chart-systolic: #236b63; --chart-diastolic: #589b91; --chart-glucose: #be8b2a;
   --on-accent: #ffffff;
   --on-status: #ffffff;

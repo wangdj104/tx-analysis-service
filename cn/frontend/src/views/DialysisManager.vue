@@ -383,7 +383,7 @@
                 </div>
               </div>
             </div>
-            <div class="hero-ring-wrap">
+            <div v-if="statsHero.matchRate != null" class="hero-ring-wrap">
               <div
                 class="hero-ring"
                 :style="{ '--progress': statsHero.matchRate }"
@@ -396,6 +396,7 @@
               </div>
               <p class="ring-sub">达标 {{ statsHero.matchCount }} 次</p>
             </div>
+            <span v-else class="ring-sub">暂无可评估的超滤记录</span>
             <div class="hero-status">
               <div class="status-pill danger" v-if="statsHero.tooMuch > 0">
                 <span class="pill-num">{{ statsHero.tooMuch }}</span>
@@ -405,7 +406,7 @@
                 <span class="pill-num">{{ statsHero.insufficient }}</span>
                 <span class="pill-txt">超滤不足</span>
               </div>
-              <div class="status-pill ok" v-if="statsHero.tooMuch === 0 && statsHero.insufficient === 0 && statsHero.totalCount > 0">
+              <div class="status-pill ok" v-if="statsHero.tooMuch === 0 && statsHero.insufficient === 0 && statsHero.matchCount > 0">
                 <span class="pill-txt">脱水状态良好</span>
               </div>
             </div>
@@ -459,7 +460,12 @@
               </el-button>
             </div>
           </div>
-          <p v-if="!hasChartData" class="block-hint">录入透析记录后，图表将自动展示体重、体重增长和血压变化。</p>
+          <p v-if="hasChartData" class="chart-coverage">
+              <strong>透析记录</strong>
+              <span>{{ chartDates[0] }} – {{ chartDates[chartDates.length - 1] }}</span>
+              <span>共 {{ chartDates.length }} 次 · 同次有收缩压和舒张压 {{ pairedPressureCount }} 次</span>
+            </p>
+            <p v-if="!hasChartData" class="block-hint">录入透析记录后，图表将自动展示体重、体重增长和血压变化。</p>
 
           <div v-if="hasChartData" class="chart-panel chart-panel--full chart-panel--overview">
             <div class="chart-panel-head">
@@ -545,7 +551,7 @@
                   <span>超滤状态分布</span>
                 </div>
                 <div class="chart-body">
-                  <v-chart v-if="hasChartData" class="chart" :option="dehydrationPieOption" autoresize />
+                  <v-chart v-if="hasChartData && statsHero?.matchRate != null" class="chart" :option="dehydrationPieOption" autoresize />
                   <div v-else class="chart-placeholder"><el-icon :size="40"><DataAnalysis /></el-icon><span>暂无数据</span></div>
                 </div>
               </div>
@@ -782,7 +788,8 @@ const formPreview = computed(() => {
   const lastOff = numberOrNull(form.lastOffWeight);
   const on = numberOrNull(form.onWeight);
   const off = numberOrNull(form.offWeight);
-  const interval = numberOrNull(form.intervalDays) || 2;
+  // 自动间隔由服务端根据上一条记录推算，预览不假定固定天数。
+  const interval = numberOrNull(form.intervalDays);
   const dry = resolveFormDryWeight();
   const gain = lastOff != null && on != null ? round2(on - lastOff) : null;
   const uf = on != null && off != null ? round2(on - off) : null;
@@ -878,7 +885,8 @@ const timeRangeLabel = computed(() => {
 });
 
 const matchRateLevel = computed(() => {
-  const r = Number(statsHero.value?.matchRate || 0);
+  const r = statsHero.value?.matchRate;
+  if (r == null) return '';
   if (r >= 80) return 'ring-good';
   if (r >= 60) return 'ring-mid';
   return 'ring-low';
@@ -893,6 +901,10 @@ const chartWeightGain = ref([]);
 const chartUfAmount = ref([]);
 const chartSystolic = ref([]);
 const chartDiastolic = ref([]);
+// 只统计同一次记录中两项血压都已填写的样本，不把单项读数折算成完整样本。
+const pairedPressureCount = computed(() => chartDates.value.filter((_, index) =>
+  chartSystolic.value[index] != null && chartDiastolic.value[index] != null
+).length);
 const chart3pct = ref([]);
 const chart5pct = ref([]);
 const chartDailyGain = ref([]);
@@ -994,8 +1006,8 @@ const dehydrationPieOption = computed(() => ({
 
 const monthlyChartOption = computed(() => {
   const months = monthlyStats.value.map(m => m.month);
-  const avgGain = monthlyStats.value.map(m => Number(m.avg_weight_gain || 0).toFixed(2));
-  const avgUf = monthlyStats.value.map(m => Number(m.avg_uf_amount || 0).toFixed(2));
+  const avgGain = monthlyStats.value.map(m => m.avg_weight_gain == null ? null : Number(m.avg_weight_gain).toFixed(2));
+  const avgUf = monthlyStats.value.map(m => m.avg_uf_amount == null ? null : Number(m.avg_uf_amount).toFixed(2));
   return {
     ...commonChartConfig.value,
     title: { show: false },
@@ -1061,6 +1073,7 @@ function bpDiaClass(v) {
 
 /** Trend Analysis: averagevalueYesNofallin  120–140 / 70–90 */
 function bpAvgLevel(value, isSystolic) {
+  if (value == null) return 'normal';
   const n = Number(value);
   if (Number.isNaN(n)) return 'normal';
   return isSystolic
@@ -1097,7 +1110,7 @@ function dehydrationLabel(status) {
 }
 
 function buildStatDisplay(s) {
-  const fmt = (v) => (v != null && v !== '' ? Number(v).toFixed(2) : '0');
+  const fmt = (v) => (v != null && v !== '' ? Number(v).toFixed(2) : '—');
   const total = s.totalCount || 0;
 
   if (total === 0) {
@@ -1106,18 +1119,18 @@ function buildStatDisplay(s) {
     return;
   }
 
-  const over5 = s.over5pctCount || 0;
-  const idealGain = s.idealGainCount || 0;
-  const under3 = s.under3pctCount || 0;
-  const bpAbn = s.bpAbnormalCount || 0;
-  const bpSysAbn = s.bpSysAbnormalCount || 0;
-  const bpDiaAbn = s.bpDiaAbnormalCount || 0;
-  const avgSys = Number(s.avgSystolicBp);
-  const avgDia = Number(s.avgDiastolicBp);
+  const over5 = s.over5pctCount;
+  const idealGain = s.idealGainCount;
+  const under3 = s.under3pctCount;
+  const bpAbn = s.bpAbnormalCount;
+  const bpSysAbn = s.bpSysAbnormalCount;
+  const bpDiaAbn = s.bpDiaAbnormalCount;
+  const avgSys = s.avgSystolicBp;
+  const avgDia = s.avgDiastolicBp;
 
   statsHero.value = {
     totalCount: total,
-    matchRate: Number(s.dehydrationMatchRate ?? 0),
+    matchRate: s.dehydrationMatchRate,
     matchCount: s.matchCount || 0,
     avgGain: fmt(s.avgWeightGain),
     avgUf: fmt(s.avgUfAmount),
@@ -1157,24 +1170,24 @@ function buildStatDisplay(s) {
         },
         {
           label: '收缩压异常',
-          value: bpSysAbn,
+          value: bpSysAbn ?? '—',
           unit: '次',
           hint: '超出 120–140',
-          level: bpSysAbn > 0 ? 'danger' : 'ok'
+          level: bpSysAbn == null ? 'normal' : bpSysAbn > 0 ? 'danger' : 'ok'
         },
         {
           label: '舒张压异常',
-          value: bpDiaAbn,
+          value: bpDiaAbn ?? '—',
           unit: '次',
           hint: '超出 70–90',
-          level: bpDiaAbn > 0 ? 'warn' : 'ok'
+          level: bpDiaAbn == null ? 'normal' : bpDiaAbn > 0 ? 'warn' : 'ok'
         },
         {
           label: '血压异常总数',
-          value: bpAbn,
+          value: bpAbn ?? '—',
           unit: '次',
           hint: '收缩压或舒张压任一超出范围',
-          level: bpAbn > 0 ? 'warn' : 'ok'
+          level: bpAbn == null ? 'normal' : bpAbn > 0 ? 'warn' : 'ok'
         }
       ]
     },
@@ -1182,18 +1195,18 @@ function buildStatDisplay(s) {
       title: '风险提示',
       icon: 'Warning',
       items: [
-        { label: '体重增长超标（>5%）', value: over5, unit: '次', level: over5 > 0 ? 'danger' : 'ok' },
-        { label: '体重增长达标（3%-5%）', value: idealGain, unit: '次', level: idealGain > 0 ? 'ok' : 'normal' },
-        { label: '体重增长偏低（<3%）', value: under3, unit: '次', level: under3 > 0 ? 'warn' : 'ok' },
+        { label: '体重增长超标（>5%）', value: over5 ?? '—', unit: '次', level: over5 == null ? 'normal' : over5 > 0 ? 'danger' : 'ok' },
+        { label: '体重增长达标（3%-5%）', value: idealGain ?? '—', unit: '次', level: idealGain > 0 ? 'ok' : 'normal' },
+        { label: '体重增长偏低（<3%）', value: under3 ?? '—', unit: '次', level: under3 == null ? 'normal' : under3 > 0 ? 'warn' : 'ok' },
         {
           label: '超滤达标',
-          value: s.matchCount || 0,
+          value: s.dehydrationMatchRate == null ? '—' : s.matchCount,
           unit: '次',
           hint: '超滤量与体重增长差值 ≤0.3kg',
           level: (s.matchCount || 0) > 0 ? 'ok' : 'normal'
         },
-        { label: '超滤过量', value: s.tooMuchCount || 0, unit: '次', level: (s.tooMuchCount || 0) > 0 ? 'danger' : 'ok' },
-        { label: '超滤不足', value: s.insufficientCount || 0, unit: '次', level: (s.insufficientCount || 0) > 0 ? 'warn' : 'ok' }
+        { label: '超滤过量', value: s.dehydrationMatchRate == null ? '—' : s.tooMuchCount, unit: '次', level: s.dehydrationMatchRate == null ? 'normal' : s.tooMuchCount > 0 ? 'danger' : 'ok' },
+        { label: '超滤不足', value: s.dehydrationMatchRate == null ? '—' : s.insufficientCount, unit: '次', level: s.dehydrationMatchRate == null ? 'normal' : s.insufficientCount > 0 ? 'warn' : 'ok' }
       ]
     }
   ];
@@ -1207,10 +1220,10 @@ function goToDataEntry() {
 
 function buildInsightTags(s) {
   const tags = [];
-  const rate = Number(s.dehydrationMatchRate || 0);
+  const rate = s.dehydrationMatchRate;
   if (rate >= 80) tags.push({ text: `超滤达标率 ${rate}% · 良好`, type: 'success' });
   else if (rate >= 60) tags.push({ text: `超滤达标率 ${rate}% · 一般`, type: 'warning' });
-  else if (s.totalCount > 0) tags.push({ text: `超滤达标率 ${rate}% · 需要改善`, type: 'danger' });
+  else if (rate != null) tags.push({ text: `超滤达标率 ${rate}% · 需要改善`, type: 'danger' });
 
   if ((s.over5pctCount || 0) > 0) {
     tags.push({ text: `${s.over5pctCount} 次体重增长超过干体重的 5%`, type: 'danger' });
@@ -1413,58 +1426,6 @@ function switchToYearFilter() {
   onTimeChange();
 }
 
-/** usecharttableclearfineheavycalculatestatistics, avoidlegacydatamissingfield or after endnot increaselevelguidecausecountfor  0 */
-function reconcileAnalysisStats(stats, chart) {
-  if (!stats || !chart) return stats;
-  const merged = { ...stats };
-  const sysList = chart.systolicBpList || [];
-  const diaList = chart.diastolicBpList || [];
-  const n = Math.max(sysList.length, diaList.length);
-  let bpSys = 0;
-  let bpDia = 0;
-  let bpAny = 0;
-  for (let i = 0; i < n; i++) {
-    const s = sysList[i];
-    const d = diaList[i];
-    const sysBad = s != null && s !== '' && (Number(s) > 140 || Number(s) < 120);
-    const diaBad = d != null && d !== '' && (Number(d) > 90 || Number(d) < 70);
-    if (sysBad) bpSys++;
-    if (diaBad) bpDia++;
-    if (sysBad || diaBad) bpAny++;
-  }
-  merged.bpSysAbnormalCount = bpSys;
-  merged.bpDiaAbnormalCount = bpDia;
-  merged.bpAbnormalCount = bpAny;
-
-  const gains = chart.weightGainList || [];
-  const dryList = chart.dryWeightList || [];
-  const t3List = chart.weight3pctList || [];
-  const t5List = chart.weight5pctList || [];
-  let over5 = 0;
-  let ideal = 0;
-  let under3 = 0;
-  gains.forEach((gain, i) => {
-    if (gain == null || gain === '') return;
-    const g = Number(gain);
-    if (Number.isNaN(g)) return;
-    const dry = dryList[i] != null ? Number(dryList[i]) : null;
-    const t3 =
-      t3List[i] != null ? Number(t3List[i]) : dry != null && !Number.isNaN(dry) ? dry * 0.03 : null;
-    const t5 =
-      t5List[i] != null ? Number(t5List[i]) : dry != null && !Number.isNaN(dry) ? dry * 0.05 : null;
-    if (t3 == null || t5 == null || Number.isNaN(t3) || Number.isNaN(t5)) return;
-    const t3r = Math.round(t3 * 100) / 100;
-    const t5r = Math.round(t5 * 100) / 100;
-    if (g > t5r) over5++;
-    else if (g < t3r) under3++;
-    else ideal++;
-  });
-  merged.over5pctCount = over5;
-  merged.idealGainCount = ideal;
-  merged.under3pctCount = under3;
-  return merged;
-}
-
 async function loadPatientList() {
   try {
     const res = await getPatientNames();
@@ -1489,7 +1450,7 @@ async function loadStats() {
     if (!isRequestCurrent(request)) return;
     const chartData = chartRes.code === 200 ? chartRes.data : null;
     if (statsRes.code === 200) {
-      const s = reconcileAnalysisStats(statsRes.data, chartData);
+      const s = statsRes.data;
       buildStatDisplay(s);
       if (!s.totalCount) {
         insightTags.value = [];
@@ -1596,7 +1557,10 @@ async function submitForm() {
       ElMessage.warning(`${payload.recordDate} 已存在透析记录，请编辑当天原记录。`);
       return;
     }
-    if (payload.intervalDays == null || payload.intervalDays === '') payload.intervalDays = null;
+    // 数字输入框清空时可能给出 undefined，统一发送 null，保留数值 0。
+    for (const field of ['intervalDays', 'lastOffWeight', 'onWeight', 'offWeight', 'systolicBp', 'diastolicBp', 'sessionMinutes', 'ktv', 'urr']) {
+      if (payload[field] == null || payload[field] === '') payload[field] = null;
+    }
     payload.recordType = payload.isIncomplete ? 'INCOMPLETE' : 'NORMAL';
     delete payload.isIncomplete;
     const res = await (isEditing ? updateRecord : saveRecord)(payload);
@@ -1965,6 +1929,17 @@ onUnmounted(() => {
 <style scoped src="./dialysis-manager.css"></style>
 
 <style scoped>
+.chart-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 14px;
+  color: var(--ink-500);
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.chart-coverage strong { color: var(--care-800); }
 /* Record workspace: action hierarchy and content that adapts to narrow screens. */
 .record-patient-context { margin: 0; color: var(--ink-600); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .record-patient-context strong { color: var(--ink-800); font-weight: 600; }

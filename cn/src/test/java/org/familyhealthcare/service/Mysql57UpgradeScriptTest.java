@@ -36,7 +36,7 @@ class Mysql57UpgradeScriptTest {
     @Test void initializationContainsFinalScopedIndexesAndNullableAttachments() throws Exception {
         String sql = script();
         for (String index : new String[]{
-                "UNIQUE KEY `uk_user_patient_name` (`user_id`,`name`)",
+                "UNIQUE KEY `uk_user_patient_name` (`user_id`,`name`,`active_name_guard`)",
                 "UNIQUE KEY `uk_medication_stock` (`patient_id`,`medication_id`)",
                 "KEY `idx_alert_dedupe` (`patient_id`,`dedupe_key`,`status`)",
                 "KEY `idx_intake_patient_schedule` (`patient_id`,`scheduled_at`,`status`)",
@@ -44,6 +44,7 @@ class Mysql57UpgradeScriptTest {
                 "KEY `idx_event_patient_date` (`patient_id`,`event_date`,`event_time`)"}) {
             assertTrue(sql.replaceAll("\\s+", "").contains(index.replaceAll("\\s+", "")),index);
         }
+        assertTrue(table(sql,"patient").contains("GENERATED ALWAYS AS (IF(COALESCE(`deleted`, 0) = 0, 1, NULL)) STORED"));
         String attachment=table(sql,"medical_record_attachment");
         assertTrue(attachment.contains("`file_path` VARCHAR(500)"));
         assertFalse(Pattern.compile("`file_path`[^\\n]*NOT NULL").matcher(attachment).find());

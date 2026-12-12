@@ -26,12 +26,13 @@ public class ClinicalImportRowWriter {
     @Autowired private BpSelfMonitorRecordMapper vitalMapper;
     @Autowired private MedicalRecordService medicalRecordService;
     @Autowired private MedicalRecordMapper medicalRecordMapper;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public boolean write(Long patientId, String patientName, ClinicalImportFacts.PreparedRow prepared) {
         Map<String,Object> item = prepared.fields();
         ClinicalImportFacts facts = prepared.facts();
-        if (exists(patientId, item)) return false;
+        if (exists(patientId, prepared)) return false;
         String kind = String.valueOf(item.get("kind"));
         String source = String.valueOf(item.get("sourceType"));
         String externalId = string(item.get("externalId"));
@@ -73,12 +74,22 @@ public class ClinicalImportRowWriter {
         return true;
     }
 
-    /** Exact patient/source/external-id identity, also used after a unique-key race rolls back. */
-    public boolean exists(Long patientId, Map<String,Object> item) {
+    /** 新旧设备编号并存时，只有原始事实一致才能把无来源编号的读数判为重复。 */
+    public boolean exists(Long patientId, ClinicalImportFacts.PreparedRow prepared) {
+        Map<String,Object> item = prepared.fields();
         String externalId = string(item.get("externalId"));
         if (externalId == null) return false;
         String source = String.valueOf(item.get("sourceType"));
         if ("VITAL".equals(item.get("kind"))) {
+            if ("DEVICE".equals(source) && externalId.startsWith("device-v1-")
+                    && externalId.equals(ClinicalImportService.deviceIdentity(prepared.facts()))) {
+                // 旧版本的编号包含批内行号，重排后不能再依赖行号。按原始 JSON 精确比较，避免同一时刻不同读数相互覆盖。
+                String legacyPattern="^device-[1-9][0-9]{0,3}-"+prepared.facts().localDate()+"T"
+                        +String.valueOf(prepared.facts().localTime()).replace(".","[.]")+"$";
+                return jdbc.queryForObject("SELECT COUNT(*) FROM bp_self_monitor_record WHERE patient_id=? AND source_type=? "
+                        +"AND (source_external_id=? OR source_external_id REGEXP ?) AND BINARY import_facts_json=BINARY ?",
+                        Long.class,patientId,source,externalId,legacyPattern,prepared.facts().toCanonicalJson())>0;
+            }
             return vitalMapper.selectCount(new QueryWrapper<BpSelfMonitorRecord>()
                     .eq("patient_id", patientId).eq("source_type", source).eq("source_external_id", externalId)) > 0;
         }

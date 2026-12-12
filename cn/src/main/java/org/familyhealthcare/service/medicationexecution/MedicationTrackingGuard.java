@@ -1,4 +1,7 @@
 package org.familyhealthcare.service.medicationexecution;
+import org.familyhealthcare.entity.MedicationIntake;
+import org.familyhealthcare.entity.MedicationReminder;
+import org.familyhealthcare.service.careplan.CarePlanNotificationTransport.DeliveryOutcome;
 import org.familyhealthcare.service.workflow.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -198,35 +201,96 @@ public class MedicationTrackingGuard {
         try{long execution=id(route.get("executionId"));if(ending)boundary.endDueAdmitted(execution,now,admission);else boundary.applyDueAdmitted(execution,now,admission);}
         finally{admission.finish();}
     }
+    /** 失效成员或已撤销授权的接收人不再生成普通服药任务。 */
+    public boolean canGenerateLegacyIntake(MedicationReminder reminder) {
+        if (reminder.getPatientId() == null || reminder.getUserId() == null) return false;
+        long patient = reminder.getPatientId();
+        try {
+            auth.requireWrite(auth.owner(patient), patient);
+            auth.requireRead(reminder.getUserId(), patient);
+            return true;
+        } catch (WorkflowException denied) {
+            if (denied.getStatus() == 403) return false;
+            throw denied;
+        }
+    }
+
+    public static final String REMINDER_EVENT = "MEDICATION_REMINDER";
+    public static final String REMINDER_TITLE = "Medication Reminders";
+
+    /**
+     * 在服药记录锁内检查并登记本次发送，提交后才能请求外部渠道。
+     * 同一任务再次延后会产生新的提醒时刻。进程中断时保留未知结果，不能自动重发。
+     */
+    public Long claimLegacyReminder(MedicationIntake expected, MedicationReminder plan) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Reminder dispatch requires a committed claim.");
+        }
+        String occurrence = "intake=" + expected.getId() + ";due="
+                + (expected.getSnoozeUntil() == null ? expected.getScheduledAt() : expected.getSnoozeUntil());
+        return legacyIntake(expected, expected.getStatus(), true, (reminder, intake) -> {
+            if (!Objects.equals(reminder.get("remind_time"), plan.getRemindTime())
+                    || !Objects.equals(reminder.get("repeat_days"), plan.getRepeatDays())
+                    || !Objects.equals(reminder.get("dosage"), plan.getDosage())
+                    || !Objects.equals(intake.get("dosage"), expected.getDosage())) return null;
+            if (repo.one("SELECT id FROM notification_delivery_log WHERE recipient_user_id=? AND patient_id=? "
+                            + "AND event_type=? AND detail=? LIMIT 1",
+                    expected.getUserId(), expected.getPatientId(), REMINDER_EVENT, occurrence) != null) return null;
+            return repo.insert("INSERT INTO notification_delivery_log"
+                            + "(recipient_user_id,patient_id,event_type,title,delivery_status,detail) VALUES(?,?,?,?,?,?)",
+                    expected.getUserId(), expected.getPatientId(), REMINDER_EVENT, REMINDER_TITLE,
+                    DeliveryOutcome.UNKNOWN.name(), occurrence);
+        });
+    }
+
+    public void recordLegacyReminderResult(long receipt, DeliveryOutcome result) {
+        if (result == DeliveryOutcome.UNKNOWN) return;
+        if (repo.update("UPDATE notification_delivery_log SET delivery_status=? WHERE id=? AND event_type=? AND delivery_status=?",
+                result.name(), receipt, REMINDER_EVENT, DeliveryOutcome.UNKNOWN.name()) != 1) {
+            throw new IllegalStateException("Medication reminder delivery receipt was not updated.");
+        }
+    }
+
     /** Linearization point only: an already admitted provider call cannot be recalled by later adoption. */
     public boolean admitLegacyIntakeNotification(org.familyhealthcare.entity.MedicationIntake expected,String status) {
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())return false;
-        return legacyIntake(expected,status,true,()->{});
+        return Boolean.TRUE.equals(legacyIntake(expected,status,true,(reminder,intake)->true));
     }
     /** Exact legacy native mutation, with provider work always outside this short transaction. */
     public boolean mutateLegacyIntake(org.familyhealthcare.entity.MedicationIntake expected,String status,Runnable mutation) {
-        return legacyIntake(expected,status,false,mutation);
+        return Boolean.TRUE.equals(legacyIntake(expected,status,false,(reminder,intake)->{
+            mutation.run();
+            return true;
+        }));
     }
-    private boolean legacyIntake(org.familyhealthcare.entity.MedicationIntake expected,String status,boolean notification,Runnable mutation) {
+    private <T> T legacyIntake(MedicationIntake expected, String status, boolean notification,
+                              java.util.function.BiFunction<Map<String,Object>, Map<String,Object>, T> mutation) {
         boolean modern=storageAvailable();
         org.springframework.transaction.support.TransactionTemplate tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
         tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        return Boolean.TRUE.equals(tx.execute(transaction->{
-            if(expected.getPatientId()==null||expected.getMedicationId()==null||expected.getUserId()==null)return false;
-            long patient=expected.getPatientId(),owner=auth.owner(patient);
-            repo.lockBoundarySubjects(patient,Arrays.asList(owner,expected.getUserId()));
-            try {auth.requireWrite(owner,patient);if(notification)auth.requireRead(expected.getUserId(),patient);}
-            catch(WorkflowException denied){if(denied.getStatus()!=403)throw denied;return false;}
+        return tx.execute(transaction->{
+            if(expected.getPatientId()==null||expected.getMedicationId()==null||expected.getUserId()==null)return null;
+            long patient=expected.getPatientId();
+            try {
+                long owner=auth.owner(patient);
+                repo.lockBoundarySubjects(patient,Arrays.asList(owner,expected.getUserId()));
+                auth.requireWrite(owner,patient);
+                if(notification)auth.requireRead(expected.getUserId(),patient);
+            } catch(WorkflowException denied){
+                // 成员被停用、删除或授权变化时仅跳过这一条，不阻断其他家庭的提醒。
+                if(denied.getStatus()!=403 && !"AUTHORITY_CHANGED".equals(denied.getErrorCode()))throw denied;
+                return null;
+            }
             Map<String,Object> medicine=repo.one("SELECT id,patient_id,is_active FROM medication WHERE id=? FOR UPDATE",expected.getMedicationId());
-            if(medicine==null||id(medicine.get("patient_id"))!=patient)return false;
+            if(medicine==null||id(medicine.get("patient_id"))!=patient)return null;
             Map<String,Object> reminder=expected.getReminderId()==null?null:repo.one("SELECT * FROM medication_reminder WHERE id=? FOR UPDATE",expected.getReminderId());
             Map<String,Object> intake=repo.one("SELECT * FROM medication_intake WHERE id=? FOR UPDATE",expected.getId());
-            if(intake==null||!Objects.equals(intake.get("patient_id"),expected.getPatientId())||!Objects.equals(intake.get("medication_id"),expected.getMedicationId())||!Objects.equals(intake.get("user_id"),expected.getUserId())||!Objects.equals(intake.get("reminder_id"),expected.getReminderId())||!Objects.equals(intake.get("status"),status))return false;
-            if(!Objects.equals(localTime(intake.get("scheduled_at")),expected.getScheduledAt())||!Objects.equals(localTime(intake.get("snooze_until")),expected.getSnoozeUntil()))return false;
-            if(modern&&(id(intake.get("workflow_version"))!=0||intake.get("execution_id")!=null||intake.get("reconciliation_id")!=null))return false;
-            if(notification&&(reminder==null||!Objects.equals(reminder.get("patient_id"),expected.getPatientId())||!Objects.equals(reminder.get("medication_id"),expected.getMedicationId())||!Objects.equals(reminder.get("user_id"),expected.getUserId())||id(reminder.get("enabled"))!=1||id(medicine.get("is_active"))!=1||modern&&(id(reminder.get("workflow_version"))!=0||reminder.get("execution_id")!=null)))return false;
-            mutation.run();return true;
-        }));
+            if(intake==null||!Objects.equals(intake.get("patient_id"),expected.getPatientId())||!Objects.equals(intake.get("medication_id"),expected.getMedicationId())||!Objects.equals(intake.get("user_id"),expected.getUserId())||!Objects.equals(intake.get("reminder_id"),expected.getReminderId())||!Objects.equals(intake.get("status"),status))return null;
+            if(!Objects.equals(localTime(intake.get("scheduled_at")),expected.getScheduledAt())||!Objects.equals(localTime(intake.get("snooze_until")),expected.getSnoozeUntil()))return null;
+            if(modern&&(id(intake.get("workflow_version"))!=0||intake.get("execution_id")!=null||intake.get("reconciliation_id")!=null))return null;
+            if(notification&&(reminder==null||!Objects.equals(reminder.get("patient_id"),expected.getPatientId())||!Objects.equals(reminder.get("medication_id"),expected.getMedicationId())||!Objects.equals(reminder.get("user_id"),expected.getUserId())||id(reminder.get("enabled"))!=1||id(medicine.get("is_active"))!=1||modern&&(id(reminder.get("workflow_version"))!=0||reminder.get("execution_id")!=null)))return null;
+            return mutation.apply(reminder, intake);
+        });
     }
     private static java.time.LocalDateTime localTime(Object value){return value==null?null:value instanceof java.sql.Timestamp?((java.sql.Timestamp)value).toLocalDateTime():(java.time.LocalDateTime)value;}
     public void decorateMedication(org.familyhealthcare.entity.Medication medication) {

@@ -31,3 +31,12 @@ test('preserves exact entries and deep links while hiding the retired dashboard'
   assert.equal(result.records[0], child);
   assert.equal(result.daily.length, 0);
 });
+
+test('care groups preserve every authorized entry and keep custom children', async () => {
+  const { careNavigationGroups } = await import('../src/utils/workspaceGroups.js')
+  const custom = { children: [{ path:'/custom' }] }
+  const medication = { path:'/medication?tab=logs' }
+  const groups = careNavigationGroups({ daily:[custom], records:[medication], management:[] }, ['a','b','c','d','e','f'])
+  assert.deepEqual(groups.map(group => group.label), ['c','d'])
+  assert.deepEqual(groups.flatMap(group => group.items), [medication,custom])
+})

@@ -1,7 +1,7 @@
 <template>
   <section class="care-center" aria-labelledby="care-heading" v-loading="loading && tab!=='questions' && tab!=='goals' && tab!=='appointments'">
-    <WorkspacePageHeader title-id="care-heading" eyebrow="FAMILY CARE" description="A clear place for health records, everyday tasks, and the people who care with you.">
-      <template #title>{{ mode === 'PATIENT' ? 'Your care, today' : 'Care together, today' }}</template>
+    <WorkspacePageHeader title-id="care-heading">
+      <template #title>{{ mode === 'PATIENT' ? 'My care' : 'Family care' }}</template>
       <p class="care-context"><span>Current record</span><strong>{{ selectedPatientName || (patientId ? 'Current patient record' : 'Select a patient above') }}</strong><span v-if="patientId" class="care-record-id">Record ID: {{ patientId }}</span></p>
       <template #actions>
 <div class="care-controls">
@@ -27,10 +27,37 @@
       </button>
     </section>
     <el-alert v-if="!patientId" title="Select a family member, or join shared care with an invitation code." :closable="false" type="info"/>
+    <label class="section-picker">
+      <span>Section</span>
+      <select :value="tab" @change="pickSection">
+        <optgroup label="Daily care">
+          <option value="today" :disabled="!patientId">Today</option>
+          <option value="appointments" :disabled="!patientId">Appointments</option>
+          <option value="symptoms" :disabled="!patientId || !legacyAvailable">Symptoms</option>
+          <option value="questions" :disabled="!patientId">{{ questionText('title') }}</option>
+        </optgroup>
+        <optgroup label="Medication">
+          <option value="orders" :disabled="!patientId || !legacyAvailable">Prescriptions</option>
+          <option value="stock" :disabled="!patientId">Medication stock</option>
+        </optgroup>
+        <optgroup label="Team care">
+          <option value="goals">Shared care goals</option>
+          <option value="assistance">Handover & accompaniment</option>
+          <option value="family" :disabled="!patientId || !legacyAvailable">Family collaboration</option>
+        </optgroup>
+        <optgroup label="Records">
+          <option value="settings" :disabled="!patientId || !legacyAvailable">Care settings</option>
+          <option value="backup">Backup & restore</option>
+        </optgroup>
+      </select>
+    </label>
     <el-tabs v-model="tab" class="care-tabs" :before-leave="beforeCareTabLeave">
       <el-tab-pane label="Today" name="today" :disabled="!patientId">
         <template v-if="!typedNarrowMode">
-        <div class="daily-care-intro"><div><p class="daily-care-eyebrow">YOUR CARE CHECKLIST</p><h2>Today and coming up</h2></div><p>Record today’s medication and review appointments and care tasks over the next 7 days.</p></div>
+        <div v-if="legacyAvailable" class="daily-care-intro" aria-live="polite">
+          <h2>Today and coming up</h2>
+          <p>{{ pendingMedicationCount }} medications pending · {{ dueTasks.length }} tasks overdue or due within 7 days</p>
+        </div>
         <section v-if="legacyAvailable||measurementFlow.state.capabilities?.canAdopt" class="quick-actions" aria-label="Record health"><el-button class="quick-actions__primary" type="primary" @click="openQuick"><span>Record health<small>Blood pressure or glucose</small></span></el-button><el-button v-if="legacyAvailable" @click="open('SYMPTOM')">Record a symptom</el-button><el-button v-if="legacyAvailable" @click="open('QUESTION')">Add a visit question</el-button><el-button v-if="legacyAvailable&&mode==='FAMILY'" @click="open('HANDOVER')">Leave a family handover</el-button></section>
         <MeasurementWorkflowStatus v-if="!quickVisible" :flow="measurementFlow" source-type="BP_SELF_MONITOR" @saved="quickReplaySaved" /><SourceMeasurementPanel v-if="measurementFlow.state.source||measurementFlow.state.receipt||measurementFlow.state.sourceReadPhase!=='idle'" :flow="measurementFlow" @changed="reload" />
         <p v-if="legacyError" data-testid="legacy-care-restricted" role="status">{{legacyError}}</p>
@@ -92,7 +119,7 @@
       <el-tab-pane label="Care settings" name="settings" :disabled="!patientId || !legacyAvailable">
         <el-form label-position="top" style="max-width:650px"><h2>{{context.patient?.name}}'s care settings</h2><el-form-item label="Notify a caregiver about overdue tasks"><el-select v-model="profile.escalationUserId" clearable placeholder="No additional follow-up notification"><el-option v-for="m in context.members||[]" :key="m.userId" :value="m.userId" :label="m.name"/></el-select></el-form-item><el-form-item label="Minutes overdue before caregiver follow-up"><el-input-number v-model="profile.escalationMinutes" :min="15" :step="15"/></el-form-item><el-button type="primary" :loading="busy" @click="saveProfile">Save settings</el-button><el-button @click="$router.push('/settings/notifications')">Notification channels</el-button></el-form>
       </el-tab-pane>
-      <el-tab-pane label="Backup & restore" name="backup"><FamilyBackupPanel v-if="!typedNarrowMode" @restored="reload"/></el-tab-pane>
+      <el-tab-pane label="Backup & restore" name="backup"><FamilyBackupPanel v-if="!typedNarrowMode" :patient-id="patientId" :patient-name="selectedPatientName" @restored="reload"/></el-tab-pane>
     </el-tabs>
     <p v-if="patientId"><router-link class="medication-typed-link" :to="`/medication?patientId=${patientId}`">{{medicationText('intakeTitle')}}</router-link></p>
 
@@ -311,6 +338,13 @@ hostReady=true;
 onMounted(()=>{window.addEventListener('storage',measurementAuthStorage);window.addEventListener('auth-session-cleared',clearLegacy);window.addEventListener('auth-session-changed',clearLegacy);reload();timer=setInterval(()=>{if(!busy.value&&!entryVisible.value&&!stockVisible.value&&!quickVisible.value&&!intakeVisible.value&&tab.value==='today')reload()},60000)})
 onUnmounted(()=>{window.removeEventListener('storage',measurementAuthStorage);window.removeEventListener('auth-session-cleared',clearLegacy);window.removeEventListener('auth-session-changed',clearLegacy);disposed=true;generation++;patientEpoch++;historyRequest++;inviteRequest++;invalidateEditor('quick');invalidateEditor('stock');clearInterval(timer)})
 async function perform(operation){if(busy.value)return;busy.value=true;try{await operation();ElMessage.success('Saved successfully.');await reload()}finally{busy.value=false}}
+async function pickSection(event) {
+  const picker = event.target
+  const next = picker.value
+  // 先显示当前栏目，待确认离开和路由更新成功后再跟随 tab 切换。
+  picker.value = tab.value
+  selectCareTab(next)
+}
 function beforeCareTabLeave(next, previous){if(stockNotificationPanel.value?.protectNavigation()===false)return false;if(appointmentPanel.value?.protectNavigation()===false)return false;if(previous==='assistance'&&assistancePanel.value?.protectNavigation()===false)return false;if(previous==='goals'&&goalPanel.value?.protectNavigation()===false)return false;return previous!=='questions'||questionPanel.value?.protectNavigation()!==false}
 function selectCareTab(next){if(beforeCareTabLeave(next,tab.value))tab.value=next}
 // 只从旧接口当前可见、已保存的普通行进入；不借 B 写权限新增来源目录。
@@ -563,7 +597,12 @@ const daysText=s=>String(s||'').split(',').map(x=>['','Monday','Tuesday','Wednes
   .care-tabs :deep(.el-tabs__content) { padding-top: 14px; }
   .quick-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 16px; }
   .quick-actions :deep(.el-button) { min-width: 0; width: 100%; min-height: 48px; }
-  .quick-actions__primary { grid-column: 1 / -1; }
+  .quick-actions__primary:only-child { grid-column: 1 / -1; }
+  .care-center .daily-care-intro { margin: 0 0 10px; display: block; }
+  .daily-care-intro h2 { font-size: 18px; }
+  .care-center .daily-care-intro p { margin-top: 4px; font-size: 14px; }
+  .care-center .care-controls { gap: 6px; }
+  .care-center .care-tabs :deep(.el-tabs__content) { padding-top: 0; }
   .care-card { padding: 14px; }
   .care-card h2 { font-size: 17px; }
   .section-head { align-items: flex-start; flex-direction: column; }

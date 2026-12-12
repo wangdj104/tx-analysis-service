@@ -7,6 +7,10 @@ import org.familyhealthcare.mapper.MedicationReminderMapper;
 import org.familyhealthcare.mapper.MedicationIntakeMapper;
 import org.familyhealthcare.entity.MedicationIntake;
 import org.familyhealthcare.service.MedicationReminderService;
+import org.familyhealthcare.service.NotificationDeliveryService;
+import org.familyhealthcare.service.NotificationDeliveryService.GateDecision;
+import org.familyhealthcare.service.careplan.CarePlanNotificationTransport.DeliveryOutcome;
+import org.familyhealthcare.service.medicationexecution.MedicationTrackingGuard;
 import org.familyhealthcare.util.CurrentUserUtil;
 import org.familyhealthcare.util.DataScopeHelper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -17,9 +21,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Medication RemindersplanServiceimplement
@@ -27,7 +36,8 @@ import java.util.List;
 @Service
 public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminderMapper, MedicationReminder> implements MedicationReminderService {
 
-    @Autowired private org.familyhealthcare.service.medicationexecution.MedicationTrackingGuard tracking;
+    private static final int MISSED_AFTER_MINUTES = 60;
+    @Autowired private MedicationTrackingGuard tracking;
     @Autowired private org.familyhealthcare.service.medicationexecution.MedicationTrackedReminderAdapter tracked;
 
     private static final Logger log = LoggerFactory.getLogger(MedicationReminderServiceImpl.class);
@@ -127,13 +137,14 @@ public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminde
         boolean changed=removeById(id);if(changed)tracking.reminderInputsChanged(dataScopeHelper.requireUserId(),existing.getPatientId(),existing.getMedicationId());return changed;
     }
 
-    @Autowired private org.familyhealthcare.service.NotificationDeliveryService delivery;
+    @Autowired private NotificationDeliveryService delivery;
 
     private boolean matches(MedicationReminder reminder, java.time.LocalDate date) {
         if (!Integer.valueOf(1).equals(reminder.getEnabled())) return false;
         if (reminder.getCreatedAt() != null && date.isBefore(reminder.getCreatedAt().toLocalDate())) return false;
         Medication med = reminder.getMedicationId() == null ? null : medicationMapper.selectById(reminder.getMedicationId());
-        if (med == null || !Integer.valueOf(1).equals(med.getIsActive())) return false;
+        if (med == null || !Integer.valueOf(1).equals(med.getIsActive())
+                || !Objects.equals(med.getPatientId(), reminder.getPatientId())) return false;
         String days = reminder.getRepeatDays();
         return days == null || days.trim().isEmpty() || java.util.Arrays.stream(days.split(","))
                 .anyMatch(day -> day.trim().equals(String.valueOf(date.getDayOfWeek().getValue())));
@@ -158,6 +169,7 @@ public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminde
                     .eq("reminder_id", reminder.getId()).eq("scheduled_at", scheduled);
             MedicationIntake existing = medicationIntakeMapper.selectOne(q);
             if (existing == null) {
+                if (!tracking.canGenerateLegacyIntake(reminder)) continue;
                 MedicationIntake intake = new MedicationIntake();
                 intake.setUserId(reminder.getUserId()); intake.setPatientId(reminder.getPatientId());
                 intake.setReminderId(reminder.getId()); intake.setMedicationId(reminder.getMedicationId());
@@ -165,6 +177,8 @@ public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminde
                 try { medicationIntakeMapper.insert(intake); }
                 catch (org.springframework.dao.DuplicateKeyException ignored) { /* Another request generated it. */ }
             } else if (!"TAKEN".equals(existing.getStatus()) && !"SKIPPED".equals(existing.getStatus())) {
+                if (!"CANCELLED".equals(existing.getStatus()) && Objects.equals(existing.getMedicationId(), reminder.getMedicationId())
+                        && Objects.equals(existing.getDosage(), reminder.getDosage())) continue;
                 String previousStatus = existing.getStatus();
                 existing.setMedicationId(reminder.getMedicationId()); existing.setDosage(reminder.getDosage());
                 if ("CANCELLED".equals(existing.getStatus())) { existing.setStatus("PENDING"); existing.setReason(""); }
@@ -184,6 +198,7 @@ public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminde
             boolean unchanged = reminder != null && java.util.Objects.equals(intake.getPatientId(), reminder.getPatientId())
                     && java.util.Objects.equals(intake.getMedicationId(), reminder.getMedicationId())
                     && intake.getScheduledAt().toLocalTime().equals(LocalTime.parse(reminder.getRemindTime()));
+            if (unchanged && Objects.equals(intake.getDosage(), reminder.getDosage())) continue;
             if (!unchanged) { intake.setStatus("CANCELLED"); intake.setReason("The reminder or medication was disabled, deleted, or changed"); }
             else intake.setDosage(reminder.getDosage());
             updateLegacyIntake(intake, previousStatus, new UpdateWrapper<MedicationIntake>()
@@ -193,38 +208,115 @@ public class MedicationReminderServiceImpl extends ServiceImpl<MedicationReminde
 
     @Override
     public synchronized void checkAndTriggerReminders() {
-        java.time.Instant utcNow=java.time.Instant.now();tracked.materializeDue(utcNow);tracked.processDueIntakes(utcNow);
-        LocalDateTime now = LocalDateTime.now();
+        Instant instant = Instant.now();
+        tracked.materializeDue(instant);
+        tracked.processDueIntakes(instant);
+        // 普通提醒与每日任务、稍后提醒共用应用时区，协作用药仍按各自的排程时区处理。
+        LocalDateTime now = LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
         ensureDailyTasks(null, now.toLocalDate());
-        QueryWrapper<MedicationIntake> dueQuery=new QueryWrapper<MedicationIntake>().in("status", "PENDING", "SNOOZED", "MISSED").le("scheduled_at", now);
-        if(tracking.storageAvailable())dueQuery.eq("workflow_version",0).isNull("execution_id");
-        List<MedicationIntake> tasks = medicationIntakeMapper.selectList(dueQuery);
-        for (MedicationIntake intake : tasks) {
+        QueryWrapper<MedicationIntake> dueQuery = new QueryWrapper<MedicationIntake>()
+                .in("status", "PENDING", "SNOOZED")
+                .le("scheduled_at", now)
+                .and(q -> q.isNull("snooze_until").or().le("snooze_until", now))
+                .orderByDesc("scheduled_at", "id");
+        if (tracking.storageAvailable()) dueQuery.eq("workflow_version", 0).isNull("execution_id");
+        for (MedicationIntake intake : medicationIntakeMapper.selectList(dueQuery)) {
             try {
-                String previousStatus = intake.getStatus();
-                MedicationReminder reminder = baseMapper.selectById(intake.getReminderId());
-                if (reminder == null || !matches(reminder, intake.getScheduledAt().toLocalDate())) {
-                    intake.setStatus("CANCELLED"); updateTaskStatus(intake, previousStatus); continue;
+                processDueReminder(intake, now);
+            } catch (RuntimeException failure) {
+                log.warn("处理普通用药提醒失败，服药记录 ID={}", intake.getId(), failure);
+            }
+        }
+    }
+
+    private void processDueReminder(MedicationIntake intake, LocalDateTime now) {
+        String previous = intake.getStatus();
+        MedicationReminder plan = intake.getReminderId() == null ? null : baseMapper.selectById(intake.getReminderId());
+        if (plan == null || !matches(plan, intake.getScheduledAt().toLocalDate())
+                || !Objects.equals(plan.getMedicationId(), intake.getMedicationId())
+                || !Objects.equals(plan.getPatientId(), intake.getPatientId())
+                || !Objects.equals(plan.getUserId(), intake.getUserId())
+                || !intake.getScheduledAt().toLocalTime().equals(LocalTime.parse(plan.getRemindTime()))) {
+            intake.setStatus("CANCELLED");
+            updateTaskStatus(intake, previous);
+            return;
+        }
+
+        LocalDateTime due = intake.getSnoozeUntil() == null ? intake.getScheduledAt() : intake.getSnoozeUntil();
+        if (due.isAfter(now)) return;
+        // 沿用原来的漏服时限。过期任务仅更新状态，不补发历史剂量或覆盖今天的发送记录。
+        if (due.isBefore(now.minusMinutes(MISSED_AFTER_MINUTES))) {
+            intake.setStatus("MISSED");
+            updateTaskStatus(intake, previous);
+            return;
+        }
+        // 升级前已成功发送的普通提醒没有回执，保留原标记。用户主动延后会产生新的发送时刻。
+        boolean snoozed = "SNOOZED".equals(previous);
+        if (!snoozed && plan.getLastTriggerAt() != null && !plan.getLastTriggerAt().isBefore(intake.getScheduledAt())) return;
+        Medication medication = medicationMapper.selectById(intake.getMedicationId());
+        if (medication == null) return;
+        String content = medication.getDrugName() + " · " + intake.getScheduledAt() + " · " + reminderDose(intake);
+        ReminderGate gate = new ReminderGate(intake, plan);
+        NotificationDeliveryService.GuardedBatchResult batch = delivery.notifyUserOutcomesGuarded(
+                intake.getUserId(), Collections.emptyList(), MedicationTrackingGuard.REMINDER_EVENT,
+                MedicationTrackingGuard.REMINDER_TITLE, content, gate, (channel, outcome) -> {});
+        // 没有可用渠道时尚未尝试外发，允许在本次有效期内重新检查。
+        if (gate.receipt == null) return;
+        Collection<DeliveryOutcome> outcomes = batch.getAttemptedOutcomes().values();
+        DeliveryOutcome result = outcomes.isEmpty() || outcomes.contains(DeliveryOutcome.UNKNOWN)
+                ? DeliveryOutcome.UNKNOWN : outcomes.contains(DeliveryOutcome.DELIVERED)
+                ? DeliveryOutcome.DELIVERED : DeliveryOutcome.FAILED;
+        tracking.recordLegacyReminderResult(gate.receipt, result);
+        if (result != DeliveryOutcome.DELIVERED) {
+            log.warn("普通用药提醒未完全确认，服药记录 ID={}，回执 ID={}，结果={}", intake.getId(), gate.receipt, result);
+        }
+        if (outcomes.contains(DeliveryOutcome.DELIVERED)) {
+            // 仅推进已成功的计划时间。跨日延后的旧任务不能抢占下一次计划的提醒。
+            tracking.mutateLegacyIntake(intake, previous, () -> {
+                UpdateWrapper<MedicationReminder> marker = new UpdateWrapper<MedicationReminder>()
+                        .eq("id", plan.getId()).eq("patient_id", intake.getPatientId())
+                        .eq("medication_id", intake.getMedicationId())
+                        .and(q -> q.isNull("last_trigger_at").or().lt("last_trigger_at", intake.getScheduledAt()))
+                        .set("last_trigger_at", intake.getScheduledAt());
+                if (tracking.storageAvailable()) marker.eq("workflow_version", 0).isNull("execution_id");
+                baseMapper.update(null, marker);
+            });
+        }
+        if (snoozed) {
+            intake.setStatus("PENDING");
+            updateTaskStatus(intake, previous);
+        }
+    }
+
+    /** 首个可用渠道在发送前占用本次提醒，后续渠道仍须逐个核对当前权限。 */
+    private final class ReminderGate implements NotificationDeliveryService.BeforeAttemptGate {
+        private final MedicationIntake intake;
+        private final MedicationReminder plan;
+        private Long receipt;
+
+        ReminderGate(MedicationIntake intake, MedicationReminder plan) {
+            this.intake = intake;
+            this.plan = plan;
+        }
+
+        @Override
+        public GateDecision beforeRecipient(Long userId) {
+            return Objects.equals(intake.getUserId(), userId) ? GateDecision.ALLOW : GateDecision.STOP;
+        }
+
+        @Override
+        public GateDecision beforeChannel(Long userId, Long channelId) {
+            if (!Objects.equals(intake.getUserId(), userId)) return GateDecision.STOP;
+            try {
+                if (receipt == null) {
+                    receipt = tracking.claimLegacyReminder(intake, plan);
+                    return receipt == null ? GateDecision.STOP : GateDecision.ALLOW;
                 }
-                boolean snoozed = "SNOOZED".equals(intake.getStatus());
-                LocalDateTime due = intake.getSnoozeUntil() != null ? intake.getSnoozeUntil() : intake.getScheduledAt();
-                if (due.isAfter(now)) continue;
-                boolean notify = snoozed || reminder.getLastTriggerAt() == null || reminder.getLastTriggerAt().isBefore(intake.getScheduledAt());
-                if (notify) {
-                    Medication med = medicationMapper.selectById(intake.getMedicationId());
-                    if (!tracking.admitLegacyIntakeNotification(intake,previousStatus)) continue;
-                    if (!delivery.notifyUser(intake.getUserId(), "MEDICATION_REMINDER", "Medication Reminders", med.getDrugName() + " · "
-                            + intake.getScheduledAt() + " · " + reminderDose(intake))) {
-                        if (!snoozed && due.isBefore(now.minusMinutes(60))) {
-                            intake.setStatus("MISSED"); updateTaskStatus(intake, previousStatus);
-                        }
-                        continue;
-                    }
-                    tracking.mutateLegacyIntake(intake,previousStatus,()->{UpdateWrapper<MedicationReminder> marker=new UpdateWrapper<MedicationReminder>().eq("id",reminder.getId()).eq("patient_id",intake.getPatientId()).eq("medication_id",intake.getMedicationId()).set("last_trigger_at",now);if(tracking.storageAvailable())marker.eq("workflow_version",0).isNull("execution_id");baseMapper.update(null,marker);});
-                }
-                intake.setStatus(due.isBefore(now.minusMinutes(60)) ? "MISSED" : "PENDING");
-                updateTaskStatus(intake, previousStatus);
-            } catch (Exception e) { log.warn("Failed to process medication task, taskID={}", intake.getId(), e); }
+                return tracking.admitLegacyIntakeNotification(intake, intake.getStatus()) ? GateDecision.ALLOW : GateDecision.STOP;
+            } catch (RuntimeException failure) {
+                log.warn("核对提醒发送资格失败，服药记录 ID={}，渠道 ID={}", intake.getId(), channelId, failure);
+                return GateDecision.STOP;
+            }
         }
     }
 

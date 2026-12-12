@@ -11,12 +11,13 @@
         <h3>Original evidence, recommendations and provenance</h3>
         <p>These are the fields saved with this analysis. Raw source measurements and model details are not supplied by this history endpoint.</p>
         <dl><template v-for="field in originalFields" :key="field.key"><dt>{{ field.label }}</dt><dd><pre>{{ field.value }}</pre></dd></template></dl>
-        <label>Review note<textarea v-model="note" rows="3" maxlength="4000" :disabled="saving" /></label>
+        <label v-if="!personal">Review note<textarea v-model="note" rows="3" maxlength="1000" :disabled="saving" /></label>
         <label class="acknowledgement"><input v-model="acknowledged" type="checkbox" :disabled="saving || needsReload" />I have checked this original analysis, patient and available evidence</label>
       </template>
       <div class="review-controls">
         <button v-if="preview" type="button" data-testid="approve-ai-review" :disabled="!canSubmit" @click="submit('APPROVED')">Approve analysis</button>
-        <button v-if="preview" type="button" data-testid="reject-ai-review" :disabled="!canSubmit" @click="submit('REJECTED')">Reject analysis</button>
+        <button v-if="preview && personal" type="button" :disabled="!canSubmit" @click="submit('APPROVED', true)">Approve and notify enabled channels</button>
+      <button v-if="preview" type="button" data-testid="reject-ai-review" :disabled="!canSubmit" @click="submit('REJECTED')">Reject analysis</button>
         <button type="button" :disabled="saving" @click="close">Close</button>
       </div>
     </section>
@@ -24,9 +25,10 @@
 </template>
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { reviewAnalysisDraft } from '@/api/clinicalWorkbench'
 import request from '@/utils/request'
 import { AUTH_STORAGE_KEYS, captureAuthSession, isAuthSessionCurrent } from '@/utils/authSession'
-const props = defineProps({ item: { type: Object, required: true } }), emit = defineEmits(['closed', 'reviewed'])
+const props = defineProps({ personal: Boolean, item: { type: Object, required: true } }), emit = defineEmits(['closed', 'reviewed'])
 const preview = ref(null), note = ref(''), acknowledged = ref(false), loading = ref(false), saving = ref(false), error = ref(''), needsReload = ref(false)
 let epoch = 0, controller = null, session = null
 const currentSession = () => !!session && isAuthSessionCurrent(session) && session.actorId === localStorage.getItem('userId')
@@ -42,24 +44,30 @@ async function load() {
   if(!currentSession() || props.item.sourceType !== 'AI_ANALYSIS' || !Number.isSafeInteger(id) || id<=0 || !Number.isSafeInteger(patient) || patient<=0)return
   loading.value=true
   try {
-    const result=await request({url:'/ai/history',method:'get',params:{patientId:patient},expectedAuth:session,signal:controller.signal,executionReport:true})
-    if(!owns(turn,id,patient))return
-    const source=Array.isArray(result.data) ? result.data.find(r=>Number(r.id)===id && Number(r.patientId)===patient) : null
+    const options = { expectedAuth:session, signal:controller.signal, executionReport:true }
+    const result = props.personal
+      ? await request({url:`/health-analysis/automations/analysis/${id}/review`,method:'get',...options})
+      : await request({url:'/ai/history',method:'get',params:{patientId:patient},...options})
+    if (!owns(turn,id,patient)) return
+    const rows = props.personal ? [result.data] : result.data
+    const source = Array.isArray(rows) ? rows.find(r=>Number(r?.id)===id && Number(r?.patientId)===patient) : null
     if((result.code != null && result.code!==200) || !source || typeof source.analysisContent!=='string' || !source.analysisContent.trim())throw new Error('Original analysis unavailable')
     preview.value=source
     if(source.reviewStatus!=='REVIEW_REQUIRED'){needsReload.value=true;error.value='This analysis is no longer awaiting review. Refresh the queue.'}
   } catch { if(owns(turn,id,patient)){preview.value=null;error.value='The original analysis is missing, restricted or unavailable. Reload before reviewing.'} }
   finally { if(turn===epoch)loading.value=false }
 }
-async function submit(decision) {
+async function submit(decision, notify = false) {
   if(!currentSession()){invalidate();return}
   if(!canSubmit.value || !['APPROVED','REJECTED'].includes(decision))return
   const turn=epoch,id=Number(props.item.sourceId),patient=Number(props.item.patientId),auth=session
   saving.value=true
   try {
-    const result=await request({url:'/doctor-workspace/reviews',method:'post',data:{sourceType:'AI_ANALYSIS',sourceId:id,decision,reviewNote:note.value},expectedAuth:auth,signal:controller.signal,executionReport:true})
+    const result = props.personal
+      ? await reviewAnalysisDraft(id, decision === 'APPROVED', notify, {expectedAuth:auth, signal:controller.signal, executionReport:true})
+      : await request({url:'/doctor-workspace/reviews',method:'post',data:{sourceType:'AI_ANALYSIS',sourceId:id,decision,reviewNote:note.value},expectedAuth:auth,signal:controller.signal,executionReport:true})
     if(result.code!=null&&result.code!==200)throw Object.assign(new Error('Review rejected'),{code:result.code})
-    if(owns(turn,id,patient)){acknowledged.value=false;needsReload.value=true;emit('reviewed',id)}
+    if(owns(turn,id,patient)){acknowledged.value=false;needsReload.value=true;emit('reviewed',id,result.data?.reviewNotificationDelivered)}
   } catch(failure) {
     if(!owns(turn,id,patient))return
     acknowledged.value=false;needsReload.value=true

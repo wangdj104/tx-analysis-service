@@ -13,6 +13,26 @@
       <article v-for="note in sourceFocus.state.record?.annotations || []" :key="note.id"><p>{{note.doctor_name}} · {{note.created_at}}</p><p>{{note.annotation}}</p></article>
     </section>
     <section v-if="visitFocus.attempted"><p v-if="!visitFocus.value" role="alert">{{visitText('unavailable')}}</p><VisitDispositionPanel v-else ref="visitPanel" :patient-id="visitFocus.value.patientId" :source-id="visitFocus.value.sourceId" /></section>
+    <label class="section-picker" v-if="!focusedMode && !visitFocus.attempted">
+      <span>切换功能</span>
+      <select :value="tab" @change="pickSection">
+        <optgroup label="医疗服务">
+          <option value="appointments">预约与复诊</option>
+          <option value="consultation">远程问诊</option>
+          <option value="recovery">住院与康复</option>
+          <option value="emergency">急诊与呼救</option>
+        </optgroup>
+        <optgroup label="健康记录">
+          <option value="measurements">健康指标</option>
+          <option value="specialty">儿童与孕产</option>
+          <option value="mental">心理健康</option>
+        </optgroup>
+        <optgroup label="账户与工作台">
+          <option value="privacy">隐私与授权</option>
+          <option value="operations" v-if="isDoctor">运营管理</option>
+        </optgroup>
+      </select>
+    </label>
     <el-tabs v-if="!focusedMode && !visitFocus.attempted" v-model="tab" class="journey-tabs" :before-leave="beforeTabLeave">
       <el-tab-pane label="健康指标" name="measurements">
         <TrustedMeasurementTrend v-if="tab==='measurements' && !focusedMode" ref="trustedTrend" :patient-id="currentPatientId" :patient-name="currentPatientName" initial-source-type="HEALTH_MEASUREMENT" @changed="loadMeasurements" />
@@ -215,6 +235,13 @@ const accessLabel=value=>accessLabels[value]||value||'—'
 const severityLabel=value=>severityLabels[value]||value||'—'
 const modulesLabel=value=>!value?'全部模块':String(value).split(',').map(item=>moduleLabels[item.trim()]||item.trim()).join('、')
 function syncTab(name){if(!allowedTabs.includes(name))return;const query={...route.query,tab:name};if(name!=='consultation')delete query.consultationId;if(JSON.stringify(query)===JSON.stringify(route.query))return;return router.replace({query})}
+async function pickSection(event) {
+  const picker = event.target
+  const next = picker.value
+  // 先显示当前栏目，待确认离开和路由更新成功后再跟随 tab 切换。
+  picker.value = tab.value
+  await beforeTabLeave(next)
+}
 async function beforeTabLeave(name){if(visitPanel.value?.protectNavigation()===false||appointmentPanel.value?.protectNavigation()===false||appointmentDetailPanel.value?.protectNavigation()===false)return false;if(name===tab.value)return true;const failure=await syncTab(name);return !failure&&tab.value===name}
 function pid(){if(!currentPatientId.value)throw new Error('请先选择患者。');return currentPatientId.value}
 async function safely(action,message='已保存',isCurrent=null){if(busy.value)return;try{busy.value=true;const result=await action();if(!isCurrent||(isCurrent()&&result!==false))ElMessage.success(message)}catch(e){if(isCurrent&&!isCurrent())return;if(e.validation)ElMessage.warning(e.message);else if(e.message==='请先选择患者。')ElMessage.warning(e.message)}finally{busy.value=false}}

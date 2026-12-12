@@ -99,11 +99,11 @@ public class DataExportServiceImpl implements DataExportService {
     private String exportBpAnalysisData(Long patientId, org.familyhealthcare.util.HealthDateRange range) {
         List<BpPatternAnalysis> list = bpPatternAnalysisService.listByPatient(patientId);
         StringBuilder sb = new StringBuilder();
-        sb.append(text("Analysis date,Time dimension,Time value,Average systolic pressure,Average diastolic pressure,Maximum systolic pressure,Minimum systolic pressure,Standard deviation,Orthostatic hypotension count,Low blood pressure count,High blood pressure count,Analysis summary\n", "分析日期,时间维度,周期,平均收缩压,平均舒张压,最高收缩压,最低收缩压,标准差,体位性低血压次数,低血压次数,高血压次数,分析摘要\n"));
+        sb.append(text("Analysis date,Time dimension,Time value,Average systolic pressure,Average diastolic pressure,Maximum systolic pressure,Minimum systolic pressure,Standard deviation,Orthostatic hypotension count (unavailable),Low blood pressure count,High blood pressure count,Analysis summary\n", "分析日期,时间维度,周期,平均收缩压,平均舒张压,最高收缩压,最低收缩压,标准差,体位性低血压次数（无配对数据）,低血压次数,高血压次数,分析摘要\n"));
         for (BpPatternAnalysis r : list) {
             if (!range.contains(r.getAnalysisDate())) continue;
             sb.append(csvRow(r.getAnalysisDate(), label(r.getTimeType()), r.getTimeValue(), r.getAvgSystolic(),
-                    r.getAvgDiastolic(), r.getMaxSystolic(), r.getMinSystolic(), r.getStdDeviation(), r.getOrthostaticCount(),
+                    r.getAvgDiastolic(), r.getMaxSystolic(), r.getMinSystolic(), r.getStdDeviation(), "",
                     r.getLowBpCount(), r.getHighBpCount(), r.getAnalysisSummary()));
         }
         return sb.toString();

@@ -175,7 +175,8 @@ public class ClinicalWorkbenchService {
             }
         }
         List<AiAnalysisRecord> drafts = analysisRecords.selectList(new QueryWrapper<AiAnalysisRecord>()
-                .eq("patient_id", patientId).eq("review_status", "REVIEW_REQUIRED").orderByDesc("created_at").last("limit 50"));
+                .eq("patient_id", patientId).eq("user_id", scope.requireUserId())
+                .eq("review_status", "REVIEW_REQUIRED").orderByDesc("created_at", "id").last("limit 50"));
         for (AiAnalysisRecord draft : drafts) {
             issues.add(issue("AI_DRAFT", "WARNING", "AI 分析草稿需要临床审核",
                     draft.getPeriodLabel(), "ai-analysis", draft.getId(), null));

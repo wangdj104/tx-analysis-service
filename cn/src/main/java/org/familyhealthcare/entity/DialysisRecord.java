@@ -12,6 +12,8 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Dialysis Recordsentity
@@ -42,7 +44,7 @@ public class DialysisRecord {
     @ApiModelProperty("this timesPost-dialysis Weight(kg)")
     private BigDecimal offWeight;
 
-    @ApiModelProperty("intervaldayscount")
+    @ApiModelProperty("Interval in days. Set to null to calculate from the previous session. Omit to keep the stored interval.")
     private Integer intervalDays;
 
     @ApiModelProperty("interdialytic weight gain(kg)")
@@ -106,4 +108,68 @@ public class DialysisRecord {
     @ApiModelProperty("Updated At")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updatedAt;
+    // 区分未提交和明确清空的输入，避免更新时把补丁请求中缺省的字段清掉。
+    @TableField(exist = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    private final transient Set<String> suppliedFields = new HashSet<>();
+
+    public boolean supplied(String field) {
+        return suppliedFields.contains(field);
+    }
+
+    public void setLastOffWeight(BigDecimal value) {
+        this.lastOffWeight = value;
+        suppliedFields.add("lastOffWeight");
+    }
+
+    public void setOnWeight(BigDecimal value) {
+        this.onWeight = value;
+        suppliedFields.add("onWeight");
+    }
+
+    public void setOffWeight(BigDecimal value) {
+        this.offWeight = value;
+        suppliedFields.add("offWeight");
+    }
+
+    public void setIntervalDays(Integer value) {
+        this.intervalDays = value;
+        suppliedFields.add("intervalDays");
+    }
+
+    public void setSessionMinutes(Integer value) {
+        this.sessionMinutes = value;
+        suppliedFields.add("sessionMinutes");
+    }
+
+    public void setKtv(BigDecimal value) {
+        this.ktv = value;
+        suppliedFields.add("ktv");
+    }
+
+    public void setUrr(BigDecimal value) {
+        this.urr = value;
+        suppliedFields.add("urr");
+    }
+
+    public void setSystolicBp(Integer value) {
+        this.systolicBp = value;
+        suppliedFields.add("systolicBp");
+    }
+
+    public void setDiastolicBp(Integer value) {
+        this.diastolicBp = value;
+        suppliedFields.add("diastolicBp");
+    }
+
+    public void setAccessIssue(String value) {
+        this.accessIssue = value;
+        suppliedFields.add("accessIssue");
+    }
+
+    public void setRemark(String value) {
+        this.remark = value;
+        suppliedFields.add("remark");
+    }
 }

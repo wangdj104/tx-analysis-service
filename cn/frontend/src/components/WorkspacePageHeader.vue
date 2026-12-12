@@ -29,16 +29,16 @@ const headingTag = computed(() => 'h' + Math.min(6, Math.max(1, Number(props.hea
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 20px 28px;
-  padding: 4px 0 22px;
-  margin-bottom: 22px;
+  gap: 12px 20px;
+  padding: 2px 0 14px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--line, #e3e8df);
   min-width: 0;
 }
 .workspace-page-heading__copy { flex: 1 1 280px; min-width: 0; }
 .workspace-page-heading__eyebrow {
   display: flex; align-items: center; gap: 8px;
-  margin: 0 0 9px; color: var(--ink-500, #66745f);
+  margin: 0 0 4px; color: var(--ink-500, #66745f);
   font-size: 12px; font-weight: 500; line-height: 1.5; letter-spacing: .05em;
 }
 .workspace-page-heading__eyebrow span { width: 18px; height: 1px; background: var(--care-500, #719879); }
@@ -48,7 +48,7 @@ const headingTag = computed(() => 'h' + Math.min(6, Math.max(1, Number(props.hea
   letter-spacing: -.02em; overflow-wrap: anywhere;
 }
 .workspace-page-heading__description {
-  margin: 9px 0 0; max-width: 76ch; color: var(--ink-500, #66745f);
+  margin: 5px 0 0; max-width: 76ch; color: var(--ink-500, #66745f);
   font-size: 14px; line-height: 1.8; overflow-wrap: anywhere;
 }
 .workspace-page-heading__context { margin-top: 12px; min-width: 0; }
@@ -61,9 +61,10 @@ const headingTag = computed(() => 'h' + Math.min(6, Math.max(1, Number(props.hea
 .workspace-page-heading__actions :deep(.el-input),
 .workspace-page-heading__actions :deep(.el-date-editor) { max-width: 100%; }
 @media (max-width: 768px) {
-  .workspace-page-heading { gap: 15px; padding-bottom: 19px; margin-bottom: 19px; }
+  .workspace-page-heading { gap: 10px; padding-bottom: 12px; margin-bottom: 12px; }
   .workspace-page-heading__copy { flex-basis: 100%; }
-  .workspace-page-heading__title { font-size: 24px; }
+  .workspace-page-heading__eyebrow { display: none; }
+  .workspace-page-heading__title { font-size: 22px; }
   .workspace-page-heading__description { font-size: 14px; }
   .workspace-page-heading__actions { flex: 1 1 100%; justify-content: flex-start; padding: 0; }
 }

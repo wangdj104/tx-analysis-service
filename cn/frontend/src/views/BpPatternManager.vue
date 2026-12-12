@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="血压规律分析" description="分析血压变异性、体位性低血压，以及体重增长与血压的相关性。" eyebrow="健康照护 · 记录与管理">
+        <WorkspacePageHeader  :heading-level="2" title="血压规律分析" description="分析血压变异性，以及同次透析的体重增长与收缩压之间的相关性。" eyebrow="健康照护 · 记录与管理">
           <p class="record-patient-context">档案编号 <strong>{{ currentPatientId ? currentPatientId : '请先选择患者' }}</strong></p>
         </WorkspacePageHeader>
 
@@ -20,35 +20,40 @@
               v-model:timeType="timeType"
               v-model:timeValue="timeValue"
               :stack="isMobile"
-              @dimension-change="onDimensionChange"
-              @date-change="onDateChange"
             />
           </div>
 
           <!-- latestanalysisresultoverview -->
           <div v-if="currentAnalysis" class="analysis-overview">
+            <p>{{ timeTypeLabel(currentAnalysis.timeType) }} · {{ currentAnalysis.timeValue }}</p>
             <el-row :gutter="16">
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="平均收缩压" :value="currentAnalysis.avgSystolic || 0" suffix="mmHg" />
+                <el-statistic v-if="currentAnalysis.avgSystolic != null" title="平均收缩压" :value="currentAnalysis.avgSystolic" :precision="1" suffix="mmHg" />
+                <span v-else>平均收缩压 · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="平均舒张压" :value="currentAnalysis.avgDiastolic || 0" suffix="mmHg" />
+                <el-statistic v-if="currentAnalysis.avgDiastolic != null" title="平均舒张压" :value="currentAnalysis.avgDiastolic" :precision="1" suffix="mmHg" />
+                <span v-else>平均舒张压 · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="收缩压标准差" :value="currentAnalysis.stdDeviation || 0">
+                <el-statistic v-if="currentAnalysis.stdDeviation != null" title="收缩压标准差" :value="currentAnalysis.stdDeviation" :precision="2">
                   <template #suffix>
                     <span v-if="currentAnalysis.stdDeviation > 15" style="color: var(--danger); font-size: 12px;">（波动偏大）</span>
                   </template>
                 </el-statistic>
+                <span v-else>收缩压标准差 · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="体位性低血压" :value="currentAnalysis.orthostaticCount || 0" suffix="次" />
+                <el-statistic v-if="currentAnalysis.highBpCount != null" title="高血压（>140）" :value="currentAnalysis.highBpCount" :precision="0" suffix="次" />
+                <span v-else>高血压（>140） · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="低血压（<90）" :value="currentAnalysis.lowBpCount || 0" suffix="次" />
+                <el-statistic v-if="currentAnalysis.lowBpCount != null" title="低血压（<90）" :value="currentAnalysis.lowBpCount" :precision="0" suffix="次" />
+                <span v-else>低血压（&lt;90） · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="体重—血压相关性" :value="currentAnalysis.correlationWeightGainBp || 0" />
+                <el-statistic v-if="currentAnalysis.correlationWeightGainBp != null" title="体重—血压相关性" :value="currentAnalysis.correlationWeightGainBp" :precision="3" />
+                <span v-else>体重—血压相关性 · 无法计算</span>
               </el-col>
             </el-row>
             <el-alert v-if="currentAnalysis.analysisSummary" :title="localizeSummary(currentAnalysis.analysisSummary)" type="info" :closable="false" style="margin-top: 12px;" />
@@ -70,9 +75,9 @@
             <el-table-column label="时间维度" width="80">
               <template #default="{ row }">{{ timeTypeLabel(row.timeType) }}</template>
             </el-table-column>
-            <el-table-column prop="timeValue" label="周期" width="100" />
+            <el-table-column prop="timeValue" label="统计周期" width="100" />
             <el-table-column label="平均血压" width="130">
-              <template #default="{ row }">{{ row.avgSystolic || '-' }}/{{ row.avgDiastolic || '-' }} mmHg</template>
+              <template #default="{ row }">{{ row.avgSystolic ?? '-' }}/{{ row.avgDiastolic ?? '-' }} mmHg</template>
             </el-table-column>
             <el-table-column label="变异性（σ）" width="100">
               <template #default="{ row }">
@@ -83,8 +88,8 @@
               <template #default="{ row }">
                 <el-tag v-if="row.lowBpCount > 0" type="warning" size="small">低血压 {{ row.lowBpCount }} 次</el-tag>
                 <el-tag v-if="row.highBpCount > 0" type="danger" size="small" style="margin-left: 4px;">高血压 {{ row.highBpCount }} 次</el-tag>
-                <el-tag v-if="row.orthostaticCount > 0" type="info" size="small" style="margin-left: 4px;">体位性 {{ row.orthostaticCount }} 次</el-tag>
-                <span v-if="!row.lowBpCount && !row.highBpCount && !row.orthostaticCount" style="color: var(--success);">正常</span>
+                <span v-if="row.lowBpCount == null || row.highBpCount == null">—</span>
+                <span v-if="row.lowBpCount === 0 && row.highBpCount === 0" style="color: var(--success);">正常</span>
               </template>
             </el-table-column>
             <el-table-column label="分析摘要" min-width="200" show-overflow-tooltip>
@@ -110,28 +115,27 @@
           <el-descriptions-item label="分析日期">{{ detailRecord.analysisDate }}</el-descriptions-item>
           <el-descriptions-item label="时间维度">{{ timeTypeLabel(detailRecord.timeType) }}</el-descriptions-item>
           <el-descriptions-item label="时间范围">{{ detailRecord.timeValue }}</el-descriptions-item>
-          <el-descriptions-item label="平均收缩压">{{ detailRecord.avgSystolic }} mmHg</el-descriptions-item>
-          <el-descriptions-item label="平均舒张压">{{ detailRecord.avgDiastolic }} mmHg</el-descriptions-item>
-          <el-descriptions-item label="收缩压范围">{{ detailRecord.minSystolic }}-{{ detailRecord.maxSystolic }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="平均收缩压">{{ detailRecord.avgSystolic ?? '—' }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="平均舒张压">{{ detailRecord.avgDiastolic ?? '—' }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="收缩压范围">{{ detailRecord.minSystolic ?? '—' }}-{{ detailRecord.maxSystolic ?? '—' }} mmHg</el-descriptions-item>
           <el-descriptions-item label="收缩压标准差">
             <span :style="detailRecord.stdDeviation > 15 ? 'color: #f56c6c; font-weight: 600;' : ''">
-              {{ detailRecord.stdDeviation }}
+              {{ detailRecord.stdDeviation ?? '—' }}
             </span>
             <span v-if="detailRecord.stdDeviation > 15" style="color: var(--danger); font-size: 12px;"> 波动较大</span>
           </el-descriptions-item>
-          <el-descriptions-item label="平均超滤量">{{ detailRecord.avgUfAmount }} kg</el-descriptions-item>
-          <el-descriptions-item label="体位性低血压次数">
-            <el-tag :type="detailRecord.orthostaticCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.orthostaticCount }} 次</el-tag>
-          </el-descriptions-item>
+          <el-descriptions-item label="平均超滤量">{{ detailRecord.avgUfAmount ?? '—' }} kg</el-descriptions-item>
           <el-descriptions-item label="低血压次数（<90）">
-            <el-tag :type="detailRecord.lowBpCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.lowBpCount }} 次</el-tag>
+            <span v-if="detailRecord.lowBpCount == null">—</span>
+            <el-tag v-else :type="detailRecord.lowBpCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.lowBpCount }} 次</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="高血压次数（>140）">
-            <el-tag :type="detailRecord.highBpCount > 0 ? 'danger' : 'success'" size="small">{{ detailRecord.highBpCount }} 次</el-tag>
+            <span v-if="detailRecord.highBpCount == null">—</span>
+            <el-tag v-else :type="detailRecord.highBpCount > 0 ? 'danger' : 'success'" size="small">{{ detailRecord.highBpCount }} 次</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="体重增长与血压相关性">
             <span :style="correlationStyle(detailRecord.correlationWeightGainBp)">
-              {{ detailRecord.correlationWeightGainBp }}
+              {{ detailRecord.correlationWeightGainBp ?? '—' }}
             </span>
           </el-descriptions-item>
         </el-descriptions>
@@ -182,6 +186,7 @@ function isCurrentContext(context, includeAnalysis = false) {
 function invalidateAnalysis() {
   analysisEpoch++;
   analysisRequest++;
+  currentAnalysis.value = selectedAnalysis();
   analyzing.value = false;
 }
 
@@ -198,7 +203,6 @@ function localizeSummary(value) {
     .replace(/variationrange\s*/gi, '波动范围 ')
     .replace(/Blood Pressurevariabilityrelativelylarge\(standard deviation/gi, '血压波动较大（标准差 ')
     .replace(/\), needattention\./gi, '），需要关注。')
-    .replace(/Dialysisinorthostatic hypotensionBlood Pressure\s*/gi, '透析中发生体位性低血压 ')
     .replace(/lowBlood Pressure\(<90\)\s*/gi, '低血压（<90）')
     .replace(/highBlood Pressure\(>140\)\s*/gi, '高血压（>140）')
     .replace(/\btimes\b/gi, '次')
@@ -212,8 +216,11 @@ function correlationStyle(val) {
   return 'color: #67c23a;';
 }
 
-function onDimensionChange() { loadData(); }
-function onDateChange() { loadData(); }
+// 切换统计周期时只回显对应的分析，不拿其他周期的历史结果代替。
+function selectedAnalysis() {
+  if (!timeValue.value) return null;
+  return historyList.value.find(row => row.timeType === timeType.value && row.timeValue === timeValue.value) ?? null;
+}
 
 async function loadData() {
   const request = ++listRequest;
@@ -225,7 +232,7 @@ async function loadData() {
     if (!isCurrentList()) return;
     if (res.code === 200) {
       historyList.value = res.data || [];
-      currentAnalysis.value = historyList.value.length > 0 ? historyList.value[0] : null;
+      currentAnalysis.value = selectedAnalysis();
     }
   } catch (e) { if (isCurrentList()) console.error(e); }
 }
@@ -241,7 +248,12 @@ async function handleAnalyze() {
   try {
     const res = await analyzeBpPattern(context.patientId, context.timeType, context.timeValue);
     if (!isCurrentAnalysis()) return;
-    if (res.code === 200) { ElMessage.success('分析完成'); loadData(); }
+    if (res.code === 200) {
+      listRequest++;
+      currentAnalysis.value = res.data;
+      historyList.value = [res.data, ...historyList.value.filter(row => row.id !== res.data.id)];
+      ElMessage.success('分析完成');
+    }
     else ElMessage.error(res.msg || '分析失败');
   } catch (e) { if (isCurrentAnalysis()) ElMessage.error('分析失败'); }
   finally { if (isCurrentAnalysis()) analyzing.value = false; }

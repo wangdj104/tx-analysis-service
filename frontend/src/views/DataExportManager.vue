@@ -74,37 +74,36 @@ import { useCurrentPatient } from '@/composables/useCurrentPatient';
 import { useMenuPermission } from '@/composables/useMenuPermission';
 
 const { currentPatientId, currentPatientName } = useCurrentPatient();
-const { hasMenu, hasMenuName } = useMenuPermission();
+const { hasMenu } = useMenuPermission();
 const showCareExecution = ref(false);
 const exporting = ref(false);
 const formRef = ref(null);
 
-// based onRolePermissiondynamicbuilddatatypeselectitem
+// 菜单名称允许翻译和自定义，导出选项只按已授权的路径判断。
 const dataTypeOptions = computed(() => {
   const options = [];
 
-  // Dialysis Records: needneedDialysisMenuPermission
   if (hasMenu('/dialysis')) {
     options.push({ label: 'Dialysis Records', value: 'dialysis' });
   }
   // Blood Pressure Pattern Analysis
-  if (hasMenuName('Blood Pressure Pattern Analysis')) {
+  if (hasMenu('/health-analysis?tab=bp-pattern')) {
     options.push({ label: 'Blood Pressure Pattern Analysis', value: 'bp_analysis' });
   }
   // Nutrition Diary
-  if (hasMenuName('Nutrition Diary')) {
+  if (hasMenu('/health-analysis?tab=nutrition')) {
     options.push({ label: 'Nutrition Diary', value: 'nutrition' });
   }
   // Complication Tracking
-  if (hasMenuName('Complication Tracking')) {
+  if (hasMenu('/health-analysis?tab=complication')) {
     options.push({ label: 'Complication records', value: 'complication' });
   }
-  // Medication records: needneedMedicationmanagementPermission
+
   if (hasMenu('/medication')) {
     options.push({ label: 'Medication records', value: 'medication' });
   }
-  // Blood GlucoseBlood Pressurerecord
-  if (hasMenuName('Blood GlucoseBlood Pressurerecord')) {
+
+  if (hasMenu('/bp-self-monitor')) {
     options.push({ label: 'Blood pressure and glucose records', value: 'bp_self_monitor' });
   }
   return options;

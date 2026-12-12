@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.dao.DuplicateKeyException;
 import java.math.BigDecimal;
+import org.familyhealthcare.service.workflow.WorkflowData;
 import java.util.*;
 import static org.familyhealthcare.service.ClinicalImportFacts.*;
 import static org.familyhealthcare.util.ExportLocalization.text;
@@ -46,7 +47,7 @@ public class ClinicalImportService {
                 if(rowWriter.write(patientId,patient.getName(),row))created++;else skipped++;
             } catch(DuplicateKeyException e) {
                 boolean duplicate=false;
-                try {duplicate=rowWriter.exists(patientId,row.fields());}catch(Exception unavailable){/* 使用固定诊断，继续其他行。 */}
+                try {duplicate=rowWriter.exists(patientId,row);}catch(Exception unavailable){/* 核验失败时按本行失败处理。 */}
                 if(duplicate)skipped++;
                 else {errors++;messages.add(text("This import row could not be saved after the duplicate check. Review the import result before retrying.","重复记录核验后，此导入行仍未能保存。请核验导入结果后再重试。"));}
             } catch(Exception e) {
@@ -85,12 +86,17 @@ public class ClinicalImportService {
             try {
                 ClinicalImportFacts facts=fromDevice(reading,bp?bg?"BP_BG":"BP":"BG");
                 String external=trim(reading.get("sourceExternalId"));
-                if(external==null)external="device-"+index+"-"+facts.localDate()+"T"+facts.localTime();
+                if(external==null)external=deviceIdentity(facts);
                 parsed.rows.add(prepare(facts,external,null));
             } catch(RowFailure invalid){reject(parsed,"DEVICE",index,invalid);}
         }
         if(parsed.rows.isEmpty()&&parsed.warnings.isEmpty())parsed.warnings.add(text("No supported observations were found. Provide a FHIR Bundle or device readings.","未找到支持的观测数据，请提供 FHIR Bundle 或设备读数。"));
         return parsed;
+    }
+
+    // 设备未提供稳定编号时按完整来源事实识别，同一行重新排序或拆批仍得到相同编号。
+    static String deviceIdentity(ClinicalImportFacts facts) {
+        return "device-v1-"+WorkflowData.hash(facts.toCanonicalJson());
     }
 
     private void parseObservation(Map<String,Object> observation,int index,ParsedRows parsed) {

@@ -323,17 +323,17 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         sb.append("- 平均超滤量：").append(fmt(stats.getAvgUfAmount())).append(" kg\n");
         sb.append("- 日均体重增长：").append(fmt(stats.getAvgDailyWeightGain())).append(" kg/天\n");
         sb.append("- 超滤达标率：").append(fmt(stats.getDehydrationMatchRate())).append("%\n");
-        sb.append("- 超滤过量：").append(nvl(stats.getTooMuchCount())).append(" 次\n");
-        sb.append("- 超滤不足：").append(nvl(stats.getInsufficientCount())).append(" 次\n");
-        sb.append("- 超滤达标：").append(nvl(stats.getMatchCount())).append(" 次\n");
-        sb.append("- 体重增长达标（干体重的 3%～5%）：").append(nvl(stats.getIdealGainCount())).append(" 次\n");
-        sb.append("- 体重增长低于干体重的 3%：").append(nvl(stats.getUnder3pctCount())).append(" 次\n");
-        sb.append("- 体重增长超过干体重的 5%：").append(nvl(stats.getOver5pctCount())).append(" 次\n");
+        sb.append("- 超滤过量：").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getTooMuchCount())).append(" 次\n");
+        sb.append("- 超滤不足：").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getInsufficientCount())).append(" 次\n");
+        sb.append("- 超滤达标：").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getMatchCount())).append(" 次\n");
+        sb.append("- 体重增长达标（干体重的 3%～5%）：").append(fmt(stats.getIdealGainCount())).append(" 次\n");
+        sb.append("- 体重增长低于干体重的 3%：").append(fmt(stats.getUnder3pctCount())).append(" 次\n");
+        sb.append("- 体重增长超过干体重的 5%：").append(fmt(stats.getOver5pctCount())).append(" 次\n");
         sb.append("- 平均收缩压：").append(fmt(stats.getAvgSystolicBp())).append(" mmHg\n");
         sb.append("- 平均舒张压：").append(fmt(stats.getAvgDiastolicBp())).append(" mmHg\n");
-        sb.append("- 血压异常：").append(nvl(stats.getBpAbnormalCount())).append(" 次\n");
-        sb.append("- 收缩压异常：").append(nvl(stats.getBpSysAbnormalCount())).append(" 次\n");
-        sb.append("- 舒张压异常：").append(nvl(stats.getBpDiaAbnormalCount())).append(" 次\n");
+        sb.append("- 血压异常：").append(fmt(stats.getBpAbnormalCount())).append(" 次\n");
+        sb.append("- 收缩压异常：").append(fmt(stats.getBpSysAbnormalCount())).append(" 次\n");
+        sb.append("- 舒张压异常：").append(fmt(stats.getBpDiaAbnormalCount())).append(" 次\n");
 
         appendDryWeightSection(sb, dryWeightList, timeType, timeValue);
         appendOffVsDrySection(sb, chartData);
@@ -398,7 +398,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         List<DryWeightMonthly> inPeriod = filterDryWeightsInPeriod(dryWeightList, timeType, timeValue);
         sb.append("\n【周期内月度干体重设置】\n");
         if (inPeriod.isEmpty()) {
-            sb.append("- 本周期未录入干体重，请结合平均透后体重和体重增长情况推断。\n");
+            sb.append(text("- No dry weight recorded for this period.\n", "- 本周期未录入干体重。\n"));
             return;
         }
         for (DryWeightMonthly d : inPeriod) {
@@ -435,8 +435,9 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
     }
 
     private String buildDryWeightCalcHint(DialysisStatsVO stats, BigDecimal refDry) {
-        if (refDry == null) {
-            return "- 缺少月度干体重记录，请根据平均透后体重及液体清除、体重增长趋势给出调整建议。\n";
+        if (refDry == null || stats.getDehydrationMatchRate() == null) {
+            return text("- Missing dry weight or ultrafiltration data. No estimate is available.\n",
+                    "- 缺少周期内的干体重或超滤评估数据，无法测算。\n");
         }
         BigDecimal avgOff = stats.getAvgOffWeight();
         if (avgOff == null) {
@@ -475,9 +476,6 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         if (!inPeriod.isEmpty()) {
             return inPeriod.get(0).getDryWeight();
         }
-        if (!dryWeightList.isEmpty()) {
-            return dryWeightList.get(0).getDryWeight();
-        }
         return null;
     }
 
@@ -491,26 +489,15 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                     .sorted(Comparator.comparing(DryWeightMonthly::getYearMonth).reversed())
                     .collect(Collectors.toList());
         }
-        String type = timeType != null ? timeType.toLowerCase() : "";
+        // 只取与统计周期重叠的月份，跨月周包含两个月，禁止借用其他月份的参考值。
+        org.familyhealthcare.util.HealthDateRange range = org.familyhealthcare.util.HealthDateRange.of(timeType, timeValue);
+        String first = java.time.YearMonth.from(range.from).toString();
+        String last = java.time.YearMonth.from(range.to).toString();
         return all.stream()
-                .filter(d -> matchesPeriod(d.getYearMonth(), type, timeValue))
+                .filter(d -> d.getYearMonth() != null && d.getYearMonth().compareTo(first) >= 0
+                        && d.getYearMonth().compareTo(last) <= 0)
                 .sorted(Comparator.comparing(DryWeightMonthly::getYearMonth).reversed())
                 .collect(Collectors.toList());
-    }
-
-    private boolean matchesPeriod(String yearMonth, String timeType, String timeValue) {
-        if (yearMonth == null) {
-            return false;
-        }
-        switch (timeType) {
-            case "year":
-                return yearMonth.startsWith(timeValue);
-            case "week":
-                return true;
-            case "month":
-            default:
-                return yearMonth.equals(timeValue);
-        }
     }
 
     private String formatPeriod(String timeType, String timeValue) {
@@ -528,7 +515,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
 
     private String fmt(Object val) {
         if (val == null) {
-            return "0.00";
+            return text("unavailable", "暂无数据");
         }
         if (val instanceof BigDecimal) {
             return ((BigDecimal) val).setScale(2, RoundingMode.HALF_UP).toString();

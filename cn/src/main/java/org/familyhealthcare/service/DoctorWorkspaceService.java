@@ -41,6 +41,7 @@ public class DoctorWorkspaceService {
     @Autowired private org.familyhealthcare.service.workflow.HouseholdAuthorityLocks householdAuthorityLocks;
 
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private org.familyhealthcare.mapper.AiAnalysisRecordMapper analysisRecords;
     @Autowired private DataSourceTransactionManager medicalTransactions;
     @Autowired private MedicalRecordReviewAccess medicalAccess;
     @Autowired private MedicalReviewQualificationReader medicalQualification;
@@ -466,7 +467,11 @@ public class DoctorWorkspaceService {
         } else if ("AI_ANALYSIS".equals(sourceType)) {
             patientId = reviewPatient("ai_analysis_record", sourceId);
             requireAssigned(patientId);
-            jdbc.update("UPDATE ai_analysis_record SET review_status=?,reviewed_by=?,reviewed_at=NOW() WHERE id=?", decision, currentUserId(), sourceId);
+            // 旧窗口重复提交时不覆盖已有结论，也不追加一条相反的审核日志。
+            if (analysisRecords.reviewPending(sourceId, patientId, null, currentUserId(), decision,
+                    java.time.LocalDateTime.now()) != 1) {
+                throw new AiReviewConflictException();
+            }
         } else {
             throw new IllegalArgumentException("暂不支持该审核来源。");
         }

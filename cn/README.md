@@ -232,6 +232,15 @@ Vite 通常监听 `http://localhost:5174`，将 `/api` 代理到 `http://localho
 
 新安装只使用适用于 MySQL 5.7.18 的完整 [init.sql](src/main/resources/sql/init.sql)，每版系统 SQL 目录仅保留此文件，不能用于升级已有库。`demo/sql/demo-data.sql` 仅用于本地演示。应用启动不运行结构迁移。已有数据库应先备份、比对表列索引与权限，再按[运维交接](docs/OFFLINE_DEPLOYMENT.md)执行适用差异。
 
+### 已有数据库升级与回退（2026-12-12）
+
+- 新空库直接运行本版 `init.sql`。已有数据库请先备份并停止写入，在维护窗口按[成员姓名约束升级脚本](../deploy/migrations/20261212-patient-name.sql)逐步执行。确认 `patient` 的唯一索引包含 `user_id, name, active_name_guard` 且 `invalid_rows` 为 0，再启用新版应用。该变更需要重建表，保留已删除档案的原名。
+- 回退前停写并按[回退脚本](../deploy/migrations/20261212-patient-name.rollback.sql)检查 `duplicate_groups`。仅当结果为 0 才能恢复旧索引。若存在同名历史档案，保留新结构和新应用，避免丢失数据。
+- 普通服药提醒以计划时间或稍后提醒时间为准，超过 60 分钟只记为漏服。通知结果不明时不自动重发。容器默认时区为 `Asia/Shanghai`，如需修改，请统一配置 API 与数据库的 `TZ`。
+- 家庭备份可以只导出当前成员。ZIP 上限 100 MiB，解压后的 JSON 上限 200 MiB。问诊摘要不参与恢复。超限时应按成员导出，单个成员仍超限时需使用完整数据库和附件备份。
+
+中文后端镜像使用仓库根目录作为构建上下文，供测试核对两版 SQL。从本目录执行 `docker compose build api` 时已自动使用该上下文。根目录 All-in-One 空卷默认加载英文版系统初始化脚本。若使用自备完整 SQL，在启动前通过 `ALLINONE_INIT_SQL` 指定文件路径。旧版自备库也需要比对并升级上述成员约束。已有数据卷不会重新初始化。
+
 ## 构建
 
 专病定义及角色菜单已包含在 `init.sql`。应用启动不会自动修改数据库结构；现有患者不会自动获得透析专病角色，需在患者编辑页选择“透析患者”。

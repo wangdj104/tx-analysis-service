@@ -8,6 +8,7 @@ import org.familyhealthcare.service.DryWeightMonthlyService;
 import org.familyhealthcare.util.CurrentUserUtil;
 import org.familyhealthcare.util.DataScopeHelper;
 import org.familyhealthcare.vo.DialysisStatsVO;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,13 +18,14 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -71,10 +73,14 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
             dataScopeHelper.requirePatient(record.getPatientId());
         }
         Long previousPatientId = existing.getPatientId();
-        boolean preserveUf = sameDecimal(record.getOnWeight(), existing.getOnWeight())
-                && sameDecimal(record.getOffWeight(), existing.getOffWeight())
-                && (record.getRecordType() == null || Objects.equals(record.getRecordType(), existing.getRecordType()));
+        BigDecimal previousOn = existing.getOnWeight();
+        BigDecimal previousOff = existing.getOffWeight();
+        String previousType = existing.getRecordType();
         mergeInputs(existing, record);
+        // 体重和记录类型均未变更时，保留导入的实测超滤量。
+        boolean preserveUf = sameDecimal(previousOn, existing.getOnWeight())
+                && sameDecimal(previousOff, existing.getOffWeight())
+                && Objects.equals(previousType, existing.getRecordType());
         requirePatientAndUniqueDate(existing.getPatientId(), existing.getRecordDate(), existing.getId());
         // Derived fields are recomputed from merged inputs; missing derivations must reach SQL NULL.
         existing.setWeightGain(null);
@@ -83,7 +89,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
         existing.setDehydrationStatus(null);
         existing.setWeight3pct(null);
         existing.setWeight5pct(null);
-        calculateDerivedFields(existing, preserveUf, false);
+        calculateDerivedFields(existing, preserveUf, record.supplied("intervalDays"));
         boolean saved;
         try {
             saved = baseMapper.updateEffectiveRecord(existing) > 0;
@@ -98,25 +104,25 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
     }
 
     private boolean sameDecimal(BigDecimal patch, BigDecimal stored) {
-        return patch == null || stored != null && patch.compareTo(stored) == 0;
+        return patch == null ? stored == null : stored != null && patch.compareTo(stored) == 0;
     }
 
-    /** Null input retains the existing patch convention. Owners and derived fields are server-owned. */
+    /** 只合并实际提交的输入，用户归属和计算结果由服务端维护。 */
     private void mergeInputs(DialysisRecord effective, DialysisRecord patch) {
         if (patch.getPatientId() != null) effective.setPatientId(patch.getPatientId());
         if (patch.getRecordDate() != null) effective.setRecordDate(patch.getRecordDate());
-        if (patch.getLastOffWeight() != null) effective.setLastOffWeight(patch.getLastOffWeight());
-        if (patch.getOnWeight() != null) effective.setOnWeight(patch.getOnWeight());
-        if (patch.getOffWeight() != null) effective.setOffWeight(patch.getOffWeight());
-        if (patch.getIntervalDays() != null) effective.setIntervalDays(patch.getIntervalDays());
-        if (patch.getSessionMinutes() != null) effective.setSessionMinutes(patch.getSessionMinutes());
-        if (patch.getKtv() != null) effective.setKtv(patch.getKtv());
-        if (patch.getUrr() != null) effective.setUrr(patch.getUrr());
-        if (patch.getAccessIssue() != null) effective.setAccessIssue(patch.getAccessIssue());
-        if (patch.getSystolicBp() != null) effective.setSystolicBp(patch.getSystolicBp());
-        if (patch.getDiastolicBp() != null) effective.setDiastolicBp(patch.getDiastolicBp());
+        if (patch.supplied("lastOffWeight")) effective.setLastOffWeight(patch.getLastOffWeight());
+        if (patch.supplied("onWeight")) effective.setOnWeight(patch.getOnWeight());
+        if (patch.supplied("offWeight")) effective.setOffWeight(patch.getOffWeight());
+        if (patch.supplied("intervalDays")) effective.setIntervalDays(patch.getIntervalDays());
+        if (patch.supplied("sessionMinutes")) effective.setSessionMinutes(patch.getSessionMinutes());
+        if (patch.supplied("ktv")) effective.setKtv(patch.getKtv());
+        if (patch.supplied("urr")) effective.setUrr(patch.getUrr());
+        if (patch.supplied("accessIssue")) effective.setAccessIssue(patch.getAccessIssue());
+        if (patch.supplied("systolicBp")) effective.setSystolicBp(patch.getSystolicBp());
+        if (patch.supplied("diastolicBp")) effective.setDiastolicBp(patch.getDiastolicBp());
         if (patch.getRecordType() != null) effective.setRecordType(patch.getRecordType());
-        if (patch.getRemark() != null) effective.setRemark(patch.getRemark());
+        if (patch.supplied("remark")) effective.setRemark(patch.getRemark());
     }
 
     private void requirePatientAndUniqueDate(Long patientId, LocalDate recordDate, Long excludedId) {
@@ -193,13 +199,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
                     .divide(new BigDecimal(intervalDays), 2, RoundingMode.HALF_UP));
         }
 
-        // 6. Dry Weight 3% and 5%
-        if (dryWeight != null) {
-            record.setWeight3pct(dryWeight.multiply(new BigDecimal("0.03"))
-                    .setScale(2, RoundingMode.HALF_UP));
-            record.setWeight5pct(dryWeight.multiply(new BigDecimal("0.05"))
-                    .setScale(2, RoundingMode.HALF_UP));
-        }
+        applyThresholds(record, dryWeight);
 
         // 7. fluid removalStatusdetermine
         if (record.getUfAmount() != null && record.getWeightGain() != null) {
@@ -297,7 +297,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
         stats.setAvgSystolicBp(calcAvgInt(list.stream().map(DialysisRecord::getSystolicBp).collect(Collectors.toList())));
         stats.setAvgDiastolicBp(calcAvgInt(list.stream().map(DialysisRecord::getDiastolicBp).collect(Collectors.toList())));
 
-        List<BigDecimal> gains = list.stream().map(DialysisRecord::getWeightGain).filter(Objects::nonNull).collect(Collectors.toList());
+        List<BigDecimal> gains = normalList.stream().map(DialysisRecord::getWeightGain).filter(Objects::nonNull).collect(Collectors.toList());
         if (!gains.isEmpty()) {
             stats.setMaxWeightGain(gains.stream().max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO));
             stats.setMinWeightGain(gains.stream().min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO));
@@ -313,8 +313,8 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
             } else if ("UNDER3".equals(cat)) {
                 under3++;
             }
-            if (r.getWeightGain() != null && resolveWeight3pct(r) != null
-                    && r.getWeightGain().compareTo(resolveWeight3pct(r)) > 0) {
+            if (r.getWeightGain() != null && r.getWeight3pct() != null
+                    && r.getWeightGain().compareTo(r.getWeight3pct()) > 0) {
                 over3Compat++;
             }
         }
@@ -329,10 +329,11 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
         stats.setInsufficientCount(normalList.stream().filter(r -> "INSUFFICIENT".equals(r.getDehydrationStatus())).count());
         stats.setMatchCount(normalList.stream().filter(r -> "MATCH".equals(r.getDehydrationStatus())).count());
 
-        long normalTotal = normalList.size();
+        // 未录入完整体重、无法判定超滤状态的记录不能计入达标率分母。
+        long normalTotal = stats.getTooMuchCount() + stats.getInsufficientCount() + stats.getMatchCount();
         if (normalTotal > 0) {
             stats.setDehydrationMatchRate(
-                    new BigDecimal(stats.getMatchCount() * 100.0 / normalTotal).setScale(1, RoundingMode.HALF_UP));
+                    BigDecimal.valueOf(stats.getMatchCount()).movePointRight(2).divide(BigDecimal.valueOf(normalTotal), 1, RoundingMode.HALF_UP));
         }
 
         // Blood PressureAbnormalstatistics: useAllhas Blood Pressuredata record
@@ -340,7 +341,16 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
         stats.setBpSysAbnormalCount(list.stream().filter(r -> isBpSysAbnormal(r.getSystolicBp())).count());
         stats.setBpDiaAbnormalCount(list.stream().filter(r -> isBpDiaAbnormal(r.getDiastolicBp())).count());
 
-        stats.setMonthlyStats(buildMonthlyStats(list));
+        if (stats.getAvgSystolicBp() == null) stats.setBpSysAbnormalCount(null);
+        if (stats.getAvgDiastolicBp() == null) stats.setBpDiaAbnormalCount(null);
+        if (stats.getAvgSystolicBp() == null && stats.getAvgDiastolicBp() == null) stats.setBpAbnormalCount(null);
+        if (over5 + ideal + under3 == 0) {
+            stats.setOver5pctCount(null);
+            stats.setIdealGainCount(null);
+            stats.setUnder3pctCount(null);
+            stats.setOver3pctCount(null);
+        }
+        stats.setMonthlyStats(buildMonthlyStats(normalList));
 
         return stats;
     }
@@ -388,11 +398,11 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
                 weightGainList.add(r.getWeightGain());
                 ufAmountList.add(r.getUfAmount());
                 dailyWeightGainList.add(r.getDailyWeightGain());
-                weight3pctList.add(resolveWeight3pct(r));
-                weight5pctList.add(resolveWeight5pct(r));
+                weight3pctList.add(r.getWeight3pct());
+                weight5pctList.add(r.getWeight5pct());
             }
             // Blood Pressure and Dry Weightalwayskeep (Blood PressureFaircanrecordstay, Dry WeightcomeselfMonthly table)
-            dryWeightList.add(inferDryWeight(r));
+            dryWeightList.add(r.getDryWeight());
             systolicBpList.add(r.getSystolicBp());
             diastolicBpList.add(r.getDiastolicBp());
         }
@@ -412,34 +422,54 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
         return vo;
     }
 
-    /** excellentfirstusedatabasewithinthreshold, missingtimeby when MonthDry Weightestimate ( and Savetimelogiconecause)  */
-    private BigDecimal resolveWeight3pct(DialysisRecord r) {
-        if (r.getWeight3pct() != null) {
-            return r.getWeight3pct();
-        }
-        BigDecimal dry = inferDryWeight(r);
-        if (dry == null) {
-            return null;
-        }
-        return dry.multiply(new BigDecimal("0.03")).setScale(2, RoundingMode.HALF_UP);
+    /** 列表、图表、统计和工作台均使用当前患者对应月份的干体重。 */
+    @Override
+    public List<DialysisRecord> list(Wrapper<DialysisRecord> query) {
+        List<DialysisRecord> records = baseMapper.selectList(query);
+        refreshThresholds(records);
+        return records;
     }
 
-    private BigDecimal resolveWeight5pct(DialysisRecord r) {
-        if (r.getWeight5pct() != null) {
-            return r.getWeight5pct();
+    private void refreshThresholds(List<DialysisRecord> records) {
+        if (records.isEmpty()) return;
+        Set<Long> patientIds = records.stream().map(DialysisRecord::getPatientId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> months = records.stream().map(DialysisRecord::getRecordDate)
+                .filter(Objects::nonNull).map(date -> YearMonth.from(date).toString()).collect(Collectors.toSet());
+        Map<Long, Map<String, BigDecimal>> references = new HashMap<>();
+        if (!patientIds.isEmpty() && !months.isEmpty()) {
+            QueryWrapper<DryWeightMonthly> query = new QueryWrapper<>();
+            if (!CurrentUserUtil.isAdmin()) dataScopeHelper.applyUserScope(query);
+            query.in("patient_id", patientIds).in("`year_month`", months);
+            for (DryWeightMonthly row : dryWeightMonthlyService.list(query)) {
+                references.computeIfAbsent(row.getPatientId(), id -> new HashMap<>())
+                        .put(row.getYearMonth(), row.getDryWeight());
+            }
         }
-        BigDecimal dry = inferDryWeight(r);
-        if (dry == null) {
-            return null;
+        for (DialysisRecord record : records) {
+            String month = record.getRecordDate() == null ? null : YearMonth.from(record.getRecordDate()).toString();
+            BigDecimal dry = references.getOrDefault(record.getPatientId(), Collections.emptyMap()).get(month);
+            applyThresholds(record, dry);
         }
-        return dry.multiply(new BigDecimal("0.05")).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void applyThresholds(DialysisRecord record, BigDecimal dryWeight) {
+        record.setDryWeight(dryWeight);
+        // 当月干体重删除后不再沿用历史阈值，缺失记录不参与增重判定。
+        if (dryWeight == null || "INCOMPLETE".equals(record.getRecordType())) {
+            record.setWeight3pct(null);
+            record.setWeight5pct(null);
+            return;
+        }
+        record.setWeight3pct(dryWeight.multiply(new BigDecimal("0.03")).setScale(2, RoundingMode.HALF_UP));
+        record.setWeight5pct(dryWeight.multiply(new BigDecimal("0.05")).setScale(2, RoundingMode.HALF_UP));
     }
 
     /** OVER5 / IDEAL / UNDER3 / UNKNOWN */
     private String classifyWeightGain(DialysisRecord r) {
         BigDecimal gain = r.getWeightGain();
-        BigDecimal t3 = resolveWeight3pct(r);
-        BigDecimal t5 = resolveWeight5pct(r);
+        BigDecimal t3 = r.getWeight3pct();
+        BigDecimal t5 = r.getWeight5pct();
         if (gain == null || t3 == null || t5 == null) {
             return "UNKNOWN";
         }
@@ -466,32 +496,18 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
 
     private BigDecimal calcAvg(List<BigDecimal> values) {
         List<BigDecimal> nonNull = values.stream().filter(v -> v != null).collect(Collectors.toList());
-        if (nonNull.isEmpty()) return BigDecimal.ZERO;
+        if (nonNull.isEmpty()) return null;
         BigDecimal sum = nonNull.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return sum.divide(new BigDecimal(nonNull.size()), 2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal calcAvgInt(List<Integer> values) {
         List<Integer> nonNull = values.stream().filter(v -> v != null).collect(Collectors.toList());
-        if (nonNull.isEmpty()) return BigDecimal.ZERO;
+        if (nonNull.isEmpty()) return null;
         int sum = nonNull.stream().mapToInt(Integer::intValue).sum();
         return new BigDecimal(sum).divide(new BigDecimal(nonNull.size()), 2, RoundingMode.HALF_UP);
     }
 
-    /**
-     * from Monthly Dry WeighttablequeryspecifiedDate Dry Weight
-     */
-    private BigDecimal getDryWeightForDate(LocalDate date) {
-        if (date == null) return null;
-        String yearMonth = date.toString().substring(0, 7);
-        if (yearMonth.isEmpty()) return null;
-        // charttableDry Weightordercolumnby inferDryWeight(record) responsible for, hereonlykeepcompatiblepropertyBack
-        return null;
-    }
-
-    /**
-     * shoulduseTime dimensionFilteritemsitem
-     */
     private List<Map<String, Object>> buildMonthlyStats(List<DialysisRecord> records) {
         if (records == null || records.isEmpty()) {
             return new ArrayList<>();
@@ -528,7 +544,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
             dataScopeHelper.applyUserScope(qw);
         }
         qw.orderByDesc("record_date");
-        return super.list(qw);
+        return list(qw);
     }
 
     @Override
@@ -543,7 +559,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
             qw.eq("patient_id", patientId);
         }
         applyTimeFilter(qw, timeType, timeValue);
-        return super.list(qw);
+        return list(qw);
     }
 
     @Override
@@ -553,6 +569,7 @@ public class DialysisRecordServiceImpl extends ServiceImpl<DialysisRecordMapper,
             return null;
         }
         dataScopeHelper.requirePatientOrOwner(record.getPatientId(), record.getUserId());
+        refreshThresholds(Collections.singletonList(record));
         return record;
     }
 

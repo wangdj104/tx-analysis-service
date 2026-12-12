@@ -23,7 +23,9 @@
       </ul>
     </details>
     <el-alert title="Newly restored stock reminders are OFF and require separate per-item review before enabling. Historical stock restored before this release is not automatically covered." type="warning" :closable="false" />
+    <p>ZIP files can be up to 100 MiB, or 200 MiB uncompressed. For larger families, select each member above and download separately.</p>
     <div class="backup-actions">
+      <el-button v-if="patientId" :disabled="busy" @click="downloadMember">Download current member · {{ patientName || '#' + patientId }}</el-button>
       <el-button type="primary" :loading="busy" @click="download">Download family records</el-button>
       <label class="file-label">Choose backup file <input type="file" accept=".zip" :disabled="busy" @change="preview" /></label>
     </div>
@@ -52,6 +54,7 @@ import { ElMessage } from 'element-plus'
 import { downloadBackup, previewBackup, restoreBackup } from '@/api/care'
 
 const emit = defineEmits(['restored'])
+const props = defineProps({ patientId: [Number, String], patientName: String })
 const busy = ref(false)
 const inspection = ref(null)
 const confirmed = ref(false)
@@ -59,16 +62,24 @@ const result = ref('')
 const restoreUncertain = ref(false)
 let selected = null, inspectedFile = null, disposed = false
 
-async function download() {
+function downloadMember() {
+  if (props.patientId) return downloadArchive(props.patientId)
+}
+
+function download() {
+  return downloadArchive(null)
+}
+
+async function downloadArchive(patientId) {
   if (busy.value || disposed) return
   busy.value = true
   try {
-    const blob = await downloadBackup()
+    const blob = await downloadBackup(patientId)
     if (disposed) return
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `family-health-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    a.download = `family-health-backup-${patientId ? patientId + '-' : ''}${new Date().toISOString().slice(0, 10)}.zip`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     ElMessage.success('Backup downloaded')
@@ -87,6 +98,12 @@ async function preview(e) {
   result.value = ''
   restoreUncertain.value = false
   if (!file) return
+  if (file.size > 100 * 1024 * 1024) {
+    input.value = ''
+    selected = null
+    ElMessage.warning('Choose a ZIP file no larger than 100 MiB.')
+    return
+  }
   busy.value = true
   try {
     const data = (await previewBackup(file)).data

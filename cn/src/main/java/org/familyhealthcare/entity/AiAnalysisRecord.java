@@ -105,6 +105,12 @@ public class AiAnalysisRecord {
     @ApiModelProperty("APPROVED, REVIEW_REQUIRED or REJECTED")
     private String reviewStatus;
 
+    /** 仅在本次请求要求通知时返回，渠道未全部确认时提示核对。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean reviewNotificationDelivered;
+
     private Long reviewedBy;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

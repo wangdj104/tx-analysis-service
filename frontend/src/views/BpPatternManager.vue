@@ -2,7 +2,7 @@
   <el-container class="module-page dialysis-manager">
     <el-main class="main-content">
       <div class="page-inner">
-        <WorkspacePageHeader  :heading-level="2" title="Blood Pressure Pattern Analysis" description="Review blood pressure variability, orthostatic hypotension, and the relationship between weight gain and blood pressure" eyebrow="Personal care · Records">
+        <WorkspacePageHeader  :heading-level="2" title="Blood Pressure Pattern Analysis" description="Review blood pressure variability and its relationship with weight gain" eyebrow="Personal care · Records">
           <p class="record-patient-context">Record ID <strong>{{ currentPatientId ? currentPatientId : 'Select a patient' }}</strong></p>
         </WorkspacePageHeader>
 
@@ -20,35 +20,40 @@
               v-model:timeType="timeType"
               v-model:timeValue="timeValue"
               :stack="isMobile"
-              @dimension-change="onDimensionChange"
-              @date-change="onDateChange"
             />
           </div>
 
           <!-- latestanalysisresultoverview -->
           <div v-if="currentAnalysis" class="analysis-overview">
+            <p>{{ timeTypeLabel(currentAnalysis.timeType) }} · {{ currentAnalysis.timeValue }}</p>
             <el-row :gutter="16">
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Average systolic pressure" :value="currentAnalysis.avgSystolic || 0" suffix="mmHg" />
+                <el-statistic v-if="currentAnalysis.avgSystolic != null" title="Average systolic pressure" :value="currentAnalysis.avgSystolic" :precision="1" suffix="mmHg" />
+                <span v-else>Average systolic pressure · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Average diastolic pressure" :value="currentAnalysis.avgDiastolic || 0" suffix="mmHg" />
+                <el-statistic v-if="currentAnalysis.avgDiastolic != null" title="Average diastolic pressure" :value="currentAnalysis.avgDiastolic" :precision="1" suffix="mmHg" />
+                <span v-else>Average diastolic pressure · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Systolic standard deviation" :value="currentAnalysis.stdDeviation || 0">
+                <el-statistic v-if="currentAnalysis.stdDeviation != null" title="Systolic standard deviation" :value="currentAnalysis.stdDeviation" :precision="2">
                   <template #suffix>
                     <span v-if="currentAnalysis.stdDeviation > 15" style="color: var(--danger); font-size: 12px;"> (Elevated)</span>
                   </template>
                 </el-statistic>
+                <span v-else>Systolic standard deviation · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Orthostatic hypotension" :value="currentAnalysis.orthostaticCount || 0" suffix="times" />
+                <el-statistic v-if="currentAnalysis.highBpCount != null" title="High blood pressure (>140)" :value="currentAnalysis.highBpCount" :precision="0" suffix="times" />
+                <span v-else>High blood pressure (>140) · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Low blood pressure (<90)" :value="currentAnalysis.lowBpCount || 0" suffix="times" />
+                <el-statistic v-if="currentAnalysis.lowBpCount != null" title="Low blood pressure (<90)" :value="currentAnalysis.lowBpCount" :precision="0" suffix="times" />
+                <span v-else>Low blood pressure (&lt;90) · —</span>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <el-statistic title="Weight–blood pressure correlation" :value="currentAnalysis.correlationWeightGainBp || 0" />
+                <el-statistic v-if="currentAnalysis.correlationWeightGainBp != null" title="Weight–blood pressure correlation" :value="currentAnalysis.correlationWeightGainBp" :precision="3" />
+                <span v-else>Weight–blood pressure correlation · Unavailable</span>
               </el-col>
             </el-row>
             <el-alert v-if="currentAnalysis.analysisSummary" :title="currentAnalysis.analysisSummary" type="info" :closable="false" style="margin-top: 12px;" />
@@ -70,9 +75,9 @@
             <el-table-column label="Time dimension" width="80">
               <template #default="{ row }">{{ timeTypeLabel(row.timeType) }}</template>
             </el-table-column>
-            <el-table-column prop="timeValue" label="Week" width="100" />
+            <el-table-column prop="timeValue" label="Period" width="100" />
             <el-table-column label="Average blood pressure" width="130">
-              <template #default="{ row }">{{ row.avgSystolic || '-' }}/{{ row.avgDiastolic || '-' }} mmHg</template>
+              <template #default="{ row }">{{ row.avgSystolic ?? '-' }}/{{ row.avgDiastolic ?? '-' }} mmHg</template>
             </el-table-column>
             <el-table-column label="Variability (σ)" width="100">
               <template #default="{ row }">
@@ -83,8 +88,8 @@
               <template #default="{ row }">
                 <el-tag v-if="row.lowBpCount > 0" type="warning" size="small">Low: {{ row.lowBpCount }}</el-tag>
                 <el-tag v-if="row.highBpCount > 0" type="danger" size="small" style="margin-left: 4px;">High: {{ row.highBpCount }}</el-tag>
-                <el-tag v-if="row.orthostaticCount > 0" type="info" size="small" style="margin-left: 4px;">Orthostatic: {{ row.orthostaticCount }}</el-tag>
-                <span v-if="!row.lowBpCount && !row.highBpCount && !row.orthostaticCount" style="color: var(--success);">Normal</span>
+                <span v-if="row.lowBpCount == null || row.highBpCount == null">—</span>
+                <span v-if="row.lowBpCount === 0 && row.highBpCount === 0" style="color: var(--success);">Normal</span>
               </template>
             </el-table-column>
             <el-table-column prop="analysisSummary" label="Analysis summary" min-width="200" show-overflow-tooltip />
@@ -108,28 +113,27 @@
           <el-descriptions-item label="Analysis date">{{ detailRecord.analysisDate }}</el-descriptions-item>
           <el-descriptions-item label="Time dimension">{{ timeTypeLabel(detailRecord.timeType) }}</el-descriptions-item>
           <el-descriptions-item label="Time range">{{ detailRecord.timeValue }}</el-descriptions-item>
-          <el-descriptions-item label="Average systolic pressure">{{ detailRecord.avgSystolic }} mmHg</el-descriptions-item>
-          <el-descriptions-item label="Average diastolic pressure">{{ detailRecord.avgDiastolic }} mmHg</el-descriptions-item>
-          <el-descriptions-item label="Systolic range">{{ detailRecord.minSystolic }}-{{ detailRecord.maxSystolic }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="Average systolic pressure">{{ detailRecord.avgSystolic ?? '—' }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="Average diastolic pressure">{{ detailRecord.avgDiastolic ?? '—' }} mmHg</el-descriptions-item>
+          <el-descriptions-item label="Systolic range">{{ detailRecord.minSystolic ?? '—' }}-{{ detailRecord.maxSystolic ?? '—' }} mmHg</el-descriptions-item>
           <el-descriptions-item label="Systolic standard deviation">
             <span :style="detailRecord.stdDeviation > 15 ? 'color: #f56c6c; font-weight: 600;' : ''">
-              {{ detailRecord.stdDeviation }}
+              {{ detailRecord.stdDeviation ?? '—' }}
             </span>
             <span v-if="detailRecord.stdDeviation > 15" style="color: var(--danger); font-size: 12px;"> Elevated variability</span>
           </el-descriptions-item>
-          <el-descriptions-item label="Average ultrafiltration volume">{{ detailRecord.avgUfAmount }} kg</el-descriptions-item>
-          <el-descriptions-item label="Orthostatic hypotension count">
-            <el-tag :type="detailRecord.orthostaticCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.orthostaticCount }} times</el-tag>
-          </el-descriptions-item>
+          <el-descriptions-item label="Average ultrafiltration volume">{{ detailRecord.avgUfAmount ?? '—' }} kg</el-descriptions-item>
           <el-descriptions-item label="Low blood pressure count(<90)">
-            <el-tag :type="detailRecord.lowBpCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.lowBpCount }} times</el-tag>
+            <span v-if="detailRecord.lowBpCount == null">—</span>
+            <el-tag v-else :type="detailRecord.lowBpCount > 0 ? 'warning' : 'success'" size="small">{{ detailRecord.lowBpCount }} times</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="High blood pressure count(>140)">
-            <el-tag :type="detailRecord.highBpCount > 0 ? 'danger' : 'success'" size="small">{{ detailRecord.highBpCount }} times</el-tag>
+            <span v-if="detailRecord.highBpCount == null">—</span>
+            <el-tag v-else :type="detailRecord.highBpCount > 0 ? 'danger' : 'success'" size="small">{{ detailRecord.highBpCount }} times</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="Weight-gain and blood-pressure correlation">
             <span :style="correlationStyle(detailRecord.correlationWeightGainBp)">
-              {{ detailRecord.correlationWeightGainBp }}
+              {{ detailRecord.correlationWeightGainBp ?? '—' }}
             </span>
           </el-descriptions-item>
         </el-descriptions>
@@ -180,6 +184,7 @@ function isCurrentContext(context, includeAnalysis = false) {
 function invalidateAnalysis() {
   analysisEpoch++;
   analysisRequest++;
+  currentAnalysis.value = selectedAnalysis();
   analyzing.value = false;
 }
 
@@ -199,8 +204,11 @@ function correlationStyle(val) {
   return 'color: #67c23a;';
 }
 
-function onDimensionChange() { loadData(); }
-function onDateChange() { loadData(); }
+// 切换统计周期时只回显对应的分析，不拿其他周期的历史结果代替。
+function selectedAnalysis() {
+  if (!timeValue.value) return null;
+  return historyList.value.find(row => row.timeType === timeType.value && row.timeValue === timeValue.value) ?? null;
+}
 
 async function loadData() {
   const request = ++listRequest;
@@ -212,7 +220,7 @@ async function loadData() {
     if (!isCurrentList()) return;
     if (res.code === 200) {
       historyList.value = res.data || [];
-      currentAnalysis.value = historyList.value.length > 0 ? historyList.value[0] : null;
+      currentAnalysis.value = selectedAnalysis();
     }
   } catch (e) { if (isCurrentList()) console.error(e); }
 }
@@ -228,9 +236,14 @@ async function handleAnalyze() {
   try {
     const res = await analyzeBpPattern(context.patientId, context.timeType, context.timeValue);
     if (!isCurrentAnalysis()) return;
-    if (res.code === 200) { ElMessage.success('analysiscomplete'); loadData(); }
-    else ElMessage.error(res.msg || 'analysisfailed');
-  } catch (e) { if (isCurrentAnalysis()) ElMessage.error('analysisfailed'); }
+    if (res.code === 200) {
+      listRequest++;
+      currentAnalysis.value = res.data;
+      historyList.value = [res.data, ...historyList.value.filter(row => row.id !== res.data.id)];
+      ElMessage.success('Analysis complete');
+    }
+    else ElMessage.error(res.msg || 'Analysis failed');
+  } catch (e) { if (isCurrentAnalysis()) ElMessage.error('Analysis failed'); }
   finally { if (isCurrentAnalysis()) analyzing.value = false; }
 }
 

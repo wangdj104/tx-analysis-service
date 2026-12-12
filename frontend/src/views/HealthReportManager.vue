@@ -99,7 +99,7 @@ import { useMenuPermission } from '@/composables/useMenuPermission';
 echarts.use([CanvasRenderer, LineChart, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent, ToolboxComponent]);
 
 const { currentPatientId, currentPatientName } = useCurrentPatient();
-const { hasMenu, hasMenuName } = useMenuPermission();
+const { hasMenu } = useMenuPermission();
 const showCareExecution = ref(false);
 const exporting = ref(false);
 const previewing = ref(false);
@@ -133,9 +133,9 @@ function isCurrentReport(epoch, payload) {
 const reportTypeOptions = computed(() => {
   const options = [];
   const hasDialysis = hasMenu('/dialysis');
-  const hasBpPattern = hasMenuName('Blood Pressure Pattern Analysis');
-  const hasNutrition = hasMenuName('Nutrition Diary');
-  const hasBpMonitor = hasMenuName('Blood GlucoseBlood Pressurerecord');
+  const hasBpPattern = hasMenu('/health-analysis?tab=bp-pattern');
+  const hasNutrition = hasMenu('/health-analysis?tab=nutrition');
+  const hasBpMonitor = hasMenu('/bp-self-monitor');
 
   if (hasDialysis || hasBpPattern || hasNutrition || hasBpMonitor) {
     options.push({ label: hasDialysis ? 'Comprehensive report' : 'Comprehensive report (excluding dialysis statistics)', value: hasDialysis ? 'summary' : 'summary_no_dialysis' });
@@ -374,8 +374,8 @@ function buildMonthlyOption(monthlyStats) {
     xAxis: { type: 'category', data: monthlyStats.map(m => m.month) },
     yAxis: { type: 'value' },
     series: [
-      { name: 'Average interdialytic weight gain', type: 'bar', data: monthlyStats.map(m => Number(m.avg_weight_gain || 0).toFixed(2)), itemStyle: { color: '#409EFF' } },
-      { name: 'Average ultrafiltration volume', type: 'bar', data: monthlyStats.map(m => Number(m.avg_uf_amount || 0).toFixed(2)), itemStyle: { color: '#67C23A' } }
+      { name: 'Average interdialytic weight gain', type: 'bar', data: monthlyStats.map(m => m.avg_weight_gain == null ? null : Number(m.avg_weight_gain).toFixed(2)), itemStyle: { color: '#409EFF' } },
+      { name: 'Average ultrafiltration volume', type: 'bar', data: monthlyStats.map(m => m.avg_uf_amount == null ? null : Number(m.avg_uf_amount).toFixed(2)), itemStyle: { color: '#67C23A' } }
     ]
   };
 }

@@ -18,3 +18,21 @@ export function groupWorkspaceNavigation(items = [], systemMenu = null) {
   if (systemMenu?.children?.length && !management.some(item => item === systemMenu || (groupKey(item) && groupKey(item) === groupKey(systemMenu)))) management.push(systemMenu);
   return { daily, records, management };
 }
+
+// 仅整理已授权入口。没有独立路径的自定义菜单和管理员菜单保留原有子项。
+export function careNavigationGroups({ daily, records, management }, labels) {
+  const groups = labels.map(label => ({ label, items: [] }));
+  const indexByPath = new Map([
+    ['/care', 0], ['/monitoring', 0], ['/doctor-workspace', 0], ['/nurse-workspace', 0],
+    ['/dialysis', 1], ['/dry-weight', 1], ['/medical-record', 1], ['/health-analysis', 1], ['/bp-self-monitor', 1],
+    ['/medication', 2], ['/clinical-workbench', 3], ['/care-journey', 3],
+    ['/family-health', 4], ['/system/patient', 4], ['/settings/notifications', 4]
+  ]);
+  for (const [items, fallback] of [[daily, 3], [records, 1], [management, 5]]) {
+    for (const item of items) {
+      const key = basePath(item.path || item.entryPath);
+      groups[indexByPath.get(key) ?? fallback].items.push(item);
+    }
+  }
+  return groups.filter(group => group.items.length);
+}

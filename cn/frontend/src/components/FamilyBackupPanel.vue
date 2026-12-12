@@ -23,7 +23,9 @@
       </ul>
     </details>
     <el-alert title="本次新恢复副本的库存提醒默认关闭，需逐项核对后单独启用。此版本之前已恢复的历史库存不会被自动纳入此保护。" type="warning" :closable="false" />
+    <p>ZIP 文件上限 100 MiB，解压后上限 200 MiB。超限时请在页面上方切换成员，逐人导出。</p>
     <div class="backup-actions">
+      <el-button v-if="patientId" :disabled="busy" @click="downloadMember">仅下载当前成员 · {{ patientName || '#' + patientId }}</el-button>
       <el-button type="primary" :loading="busy" @click="download">下载家庭记录备份</el-button>
       <label class="file-label">选择备份文件 <input type="file" accept=".zip" :disabled="busy" @change="preview" /></label>
     </div>
@@ -52,6 +54,7 @@ import { ElMessage } from 'element-plus'
 import { downloadBackup, previewBackup, restoreBackup } from '@/api/care'
 
 const emit = defineEmits(['restored'])
+const props = defineProps({ patientId: [Number, String], patientName: String })
 const busy = ref(false)
 const inspection = ref(null)
 const confirmed = ref(false)
@@ -59,16 +62,24 @@ const result = ref('')
 const restoreUncertain = ref(false)
 let selected = null, inspectedFile = null, disposed = false
 
-async function download() {
+function downloadMember() {
+  if (props.patientId) return downloadArchive(props.patientId)
+}
+
+function download() {
+  return downloadArchive(null)
+}
+
+async function downloadArchive(patientId) {
   if (busy.value || disposed) return
   busy.value = true
   try {
-    const blob = await downloadBackup()
+    const blob = await downloadBackup(patientId)
     if (disposed) return
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `family-health-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    a.download = `family-health-backup-${patientId ? patientId + '-' : ''}${new Date().toISOString().slice(0, 10)}.zip`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     ElMessage.success('备份已下载')
@@ -87,6 +98,12 @@ async function preview(e) {
   result.value = ''
   restoreUncertain.value = false
   if (!file) return
+  if (file.size > 100 * 1024 * 1024) {
+    input.value = ''
+    selected = null
+    ElMessage.warning('请选择不超过 100 MiB 的 ZIP 文件。')
+    return
+  }
   busy.value = true
   try {
     const data = (await previewBackup(file)).data

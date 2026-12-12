@@ -26,6 +26,8 @@ public class BpPatternController {
             @RequestParam(required = false) String timeValue) {
         try {
             return Result.ok(bpPatternAnalysisService.analyze(patientId, timeType, timeValue));
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
         } catch (IllegalStateException e) {
             return Result.error(403, e.getMessage());
         }

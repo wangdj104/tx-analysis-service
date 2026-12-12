@@ -251,6 +251,15 @@ Webhook URLs and bot secrets are sensitive. They are masked in API responses and
 - `init.sql` is not an upgrade or reset tool for a populated database. Back up data before any manual database operation.
 - Alert workflow storage and guards are included in `init.sql`. Existing databases require a schema comparison before applying missing changes; do not use fresh init as an upgrade or assume DDL is atomic.
 
+### Existing databases and rollback (2026-12-12)
+
+- For a new empty database, use the edition’s `init.sql`. For an existing installation, back up the database and pause writes during a maintenance window. Follow the [patient name migration](deploy/migrations/20261212-patient-name.sql) step by step. This rebuilds `patient` and retains historical names. Start the new application only after the unique index covers `user_id, name, active_name_guard` and `invalid_rows` is zero.
+- Before rolling back, pause writes and check `duplicate_groups` in the [rollback script](deploy/migrations/20261212-patient-name.rollback.sql). Restore the old constraint only at zero. If names have been reused, keep the new schema and application until the conflicting histories are reviewed.
+- Personal medication reminders use the scheduled or snoozed time. After 60 minutes, a pending dose is marked missed without a late notification. Unconfirmed sends are not retried automatically. Containers default to `Asia/Shanghai`. Keep the API and database `TZ` settings aligned.
+- Family archives can be exported per member. The ZIP limit is 100 MiB and the expanded JSON limit is 200 MiB. Consultation summaries are excluded. If one member alone exceeds these limits, use a full database and attachment backup.
+
+Both backend Dockerfiles expect the repository root as the build context for cross-edition tests. The supplied Compose files select it automatically. For `docker-compose.allinone.yml`, empty volumes use the tracked English initializer by default. Set `ALLINONE_INIT_SQL` to an existing complete SQL file for a custom installation. Check older custom schemas against the migration above. Existing volumes are never reinitialized.
+
 ## Build
 
 ```bash

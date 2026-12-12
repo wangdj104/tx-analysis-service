@@ -3,14 +3,12 @@ package org.familyhealthcare.controller;
 import org.familyhealthcare.common.Result;
 import org.familyhealthcare.entity.DialysisRecord;
 import org.familyhealthcare.service.DialysisRecordService;
-import org.familyhealthcare.service.DryWeightMonthlyService;
 import org.familyhealthcare.vo.DialysisStatsVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -24,9 +22,6 @@ public class DialysisRecordController {
     @Autowired
     private DialysisRecordService dialysisRecordService;
 
-    @Autowired
-    private DryWeightMonthlyService dryWeightMonthlyService;
-
     @GetMapping("/list")
     @ApiOperation("queryDialysis Records, supportby Year/Month/weekFilter")
     public Result<List<DialysisRecord>> list(
@@ -34,15 +29,7 @@ public class DialysisRecordController {
             @RequestParam(required = false) String timeValue,
             @RequestParam(required = false) Long patientId) {
         try {
-            List<DialysisRecord> list = dialysisRecordService.listByFilter(timeType, timeValue, patientId);
-            for (DialysisRecord r : list) {
-                if (r.getRecordDate() != null) {
-                    String yearMonth = r.getRecordDate().toString().substring(0, 7);
-                    BigDecimal dryWeight = dryWeightMonthlyService.getDryWeightByMonth(yearMonth, r.getPatientId());
-                    r.setDryWeight(dryWeight);
-                }
-            }
-            return Result.ok(list);
+            return Result.ok(dialysisRecordService.listByFilter(timeType, timeValue, patientId));
         } catch (IllegalStateException e) {
             return Result.error(401, e.getMessage());
         }
@@ -72,7 +59,7 @@ public class DialysisRecordController {
     }
 
     @PutMapping("/update")
-    @ApiOperation("updateDialysis Records")
+    @ApiOperation("Update a dialysis record. Omit unchanged inputs. Null clears optional values or recalculates the interval.")
     public Result<String> update(@RequestBody DialysisRecord record) {
         try {
             boolean success = dialysisRecordService.updateRecord(record);

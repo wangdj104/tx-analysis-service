@@ -7,7 +7,7 @@ server {
     index index.html;
 
     # Phone photos often exceed 5 MB; Nginx's 1 MB default would return 413 for report uploads.
-    client_max_body_size 100m;
+    client_max_body_size 101m; # 100 MiB 文件及 multipart 边界
 
     location = /cn { return 302 /cn/; }
     location ^~ /cn/demo/ { try_files $uri $uri/ /cn/demo/index.html; }

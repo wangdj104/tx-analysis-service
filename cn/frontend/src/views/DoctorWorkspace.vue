@@ -1,46 +1,82 @@
 <template>
   <main ref="workflowFallback" class="doctor-page" tabindex="-1">
-    <WorkspacePageHeader title="医生工作台" description="集中查看风险、核验导入结果，并为已分配患者协调连续照护。" eyebrow="临床工作区">
-      <template #actions><el-button :loading="loading" @click="loadAll"><el-icon><Refresh /></el-icon>刷新</el-button></template>
+    <WorkspacePageHeader title="医生工作台" eyebrow="临床工作区">
+      <template #actions>
+        <div class="doctor-actions">
+          <router-link to="/care-journey?tab=consultation" class="consultation-link">
+            <el-icon aria-hidden="true"><ChatDotRound /></el-icon>问诊收件箱
+          </router-link>
+          <router-link to="/care-journey?tab=operations" class="consultation-link">
+            <el-icon aria-hidden="true"><Calendar /></el-icon>预约与排班
+          </router-link>
+          <el-button :loading="loading" :disabled="navigationLocked" @click="loadAll">
+            <el-icon aria-hidden="true"><Refresh /></el-icon>刷新
+          </el-button>
+        </div>
+      </template>
     </WorkspacePageHeader>
 
     <p v-if="summaryState === 'loading'" role="status">正在加载工作台…</p>
     <p v-else-if="summaryState === 'error'" role="alert">工作台信息不可用，请刷新后重试。</p>
     <p v-else-if="summaryState === 'idle'" role="status">请刷新以加载工作台信息。</p>
-    <p v-if="contextState === 'loading'" role="status">正在加载患者笔记和计划…</p>
-    <p v-else-if="contextState === 'error'" role="alert">患者笔记和计划不可用，请重新选择患者或刷新后重试。</p>
-    <section class="metric-grid" aria-label="临床工作量概览">
-      <article><span>已分配患者</span><strong>{{ metricValue('assignedPatients') }}</strong><small>当前有效的医疗团队分配</small></article>
-      <article><span>待复核</span><strong>{{ metricValue('pendingReviews') }}</strong><small>导入记录与 AI 辅助分析</small></article>
-      <article class="risk"><span>危急患者</span><strong>{{ metricValue('criticalPatients') }}</strong><small>存在未关闭危急提醒的患者</small></article>
-      <article><span>执行中计划</span><strong>{{ metricValue('activePlans') }}</strong><small>由医生制定的照护计划</small></article>
+    <section class="workload" aria-labelledby="doctor-workload">
+      <h2 id="doctor-workload">全部已分配患者的工作量</h2>
+      <div class="workload-grid">
+        <button type="button" class="workload-tile" :aria-pressed="tab === 'reviews'" :disabled="!canNavigate" @click="showWork('reviews')">
+          <span><el-icon aria-hidden="true"><Tickets /></el-icon>待复核</span>
+          <strong>{{ metricValue('pendingReviews') }}</strong>
+          <small>导入记录与 AI 分析</small>
+        </button>
+        <button type="button" class="workload-tile" :class="{ urgent: summary.criticalPatients > 0 }" :aria-pressed="tab === 'patients' && criticalOnly" :disabled="!canNavigate" @click="showWork('patients', true)">
+          <span><el-icon aria-hidden="true"><Warning /></el-icon>危急患者</span>
+          <strong>{{ metricValue('criticalPatients') }}</strong>
+          <small>有未关闭的危急提醒</small>
+        </button>
+        <button type="button" class="workload-tile" :aria-pressed="tab === 'patients' && !criticalOnly" :disabled="!canNavigate" @click="showWork('patients')">
+          <span><el-icon aria-hidden="true"><User /></el-icon>已分配患者</span>
+          <strong>{{ metricValue('assignedPatients') }}</strong>
+          <small>按姓名或档案编号查找</small>
+        </button>
+        <article class="workload-tile">
+          <span><el-icon aria-hidden="true"><Notebook /></el-icon>执行中计划</span>
+          <strong>{{ metricValue('activePlans') }}</strong>
+          <small>全部患者的内部计划</small>
+        </article>
+      </div>
     </section>
 
-    <div class="care-inboxes">
-    <section class="consultation-entry"><div><h2>问诊收件箱</h2><p>患者选择你发起问诊后，会直接出现在收件箱中，无需先分配到医疗团队。打开会话即可回复。</p></div><router-link to="/care-journey?tab=consultation" class="consultation-link">查看患者问诊 <span aria-hidden="true">→</span></router-link></section>
-    <section class="consultation-entry"><div><h2>预约收件箱与排班</h2><p>查看预约给您的患者、取消或完成就诊，并维护可预约时段。无需患者先加入长期照护团队。</p></div><router-link to="/care-journey?tab=operations" class="consultation-link">管理门诊预约 <span aria-hidden="true">→</span></router-link></section>
-    </div>
+    <div class="doctor-columns">
+      <aside class="panel patient-tools" aria-labelledby="patient-tools-title">
+        <h2 id="patient-tools-title">当前患者</h2>
+        <el-select v-model="selectedPatientId" filterable :disabled="!canNavigate || !patients.length" aria-label="按姓名或档案编号选择患者" placeholder="姓名或档案编号" @change="loadPatientContext">
+          <el-option v-for="p in patientChoices" :key="p.id" :label="patientLabel(p)" :value="p.id" />
+        </el-select>
+        <p v-if="currentRow" class="patient-readout">
+          <span>{{ currentRow.careTeamRole }}</span>
+          <strong v-if="Number(currentRow.criticalAlerts) > 0">危急提醒 · {{ currentRow.criticalAlerts }}</strong>
+        </p>
+        <nav class="patient-shortcuts" aria-label="当前患者操作">
+          <button v-for="tool in patientTools" :key="tool.key" type="button" :aria-pressed="tab === tool.key" :disabled="!canNavigate || !currentRow" @click="showWork(tool.key)">
+            <el-icon aria-hidden="true"><component :is="tool.icon" /></el-icon>{{ tool.label }}
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+          </button>
+        </nav>
+        <p v-if="collaborationEditing" role="status">请先关闭计划编辑器或详情，再切换工作内容。</p>
+        <p v-if="contextState === 'loading'" role="status">正在加载患者笔记和计划…</p>
+        <p v-else-if="contextState === 'error'" role="alert">患者笔记和计划不可用，请重新选择患者或刷新后重试。</p>
+      </aside>
 
-    <section class="panel patient-context-panel"><div class="patient-context-heading"><h2>当前患者跟进</h2><p>选择患者，查看对应告警与随访。</p></div><PatientSelect v-model="selectedPatientId" :patients="patients" :disabled="collaborationEditing" @change="loadPatientContext" /><FollowUpList :patient-id="selectedPatientId" /></section>
-    <ReconciliationPanel :patient-id="selectedPatientId" :navigation-key="tab" />
-    <el-tabs v-model="tab" class="doctor-tabs">
-      <el-tab-pane label="患者面板" name="patients">
-        <section class="panel">
-          <div class="panel-head"><div><h2>已分配患者</h2><p>这里只显示已分配到当前医疗团队的患者。</p></div></div>
-          <el-table :data="patients" v-loading="loading" stripe :empty-text="summaryState === 'ready' ? '暂未分配患者' : '—'">
-            <el-table-column prop="name" label="患者" min-width="140"><template #default="{row}"><button class="patient-link" @click="selectPatient(row)">{{ row.name }} · #{{ row.id }}</button></template></el-table-column>
-            <el-table-column prop="careTeamRole" label="团队角色" min-width="140" />
-            <el-table-column prop="lastVitalAt" label="最近生命体征" min-width="170"><template #default="{row}">{{row.lastVitalAt ? recordedTime(row.lastVitalAt) : '暂无读数'}}</template></el-table-column>
-            <el-table-column prop="criticalAlerts" label="危急提醒" width="130"><template #default="{row}"><el-tag :type="Number(row.criticalAlerts)>0?'danger':'success'">{{ row.criticalAlerts || 0 }}</el-tag></template></el-table-column>
-            <el-table-column label="操作" width="210"><template #default="{row}"><el-button link type="primary" @click="openNote(row)">添加笔记</el-button><el-button link @click="openPlan(row)">照护计划</el-button></template></el-table-column>
-          </el-table>
-        </section>
-      </el-tab-pane>
-      <el-tab-pane :label="summaryState === 'ready' ? `已显示审核任务（${reviews.length}）` : '已显示审核任务'" name="reviews">
-        <section class="panel review-list">
-          <p class="review-subset">最多显示六条审核任务，保持服务返回的顺序。待复核总数为全部已选工作量。</p>
+      <div ref="workArea" class="work-area" tabindex="-1" role="region" aria-labelledby="work-heading">
+        <div class="work-heading">
+          <h2 id="work-heading">{{ workTitle }}</h2>
+          <span>{{ patientTool ? patientLabel(currentRow) : '全体已分配患者' }}</span>
+        </div>
+        <section v-show="tab === 'reviews'" class="panel review-list">
+          <p v-if="summaryState === 'ready'" class="review-subset" role="status">
+            待复核 {{ metricValue('pendingReviews') }} 条，当前显示 {{ reviews.length }} 条，每次最多显示 6 条
+          </p>
           <article v-for="(item,index) in reviews" :key="item.sourceType+'-'+item.sourceId+'-'+index" class="review-card">
-            <div class="review-body"><span class="eyebrow">{{ sourceLabel(item.sourceType) }}</span><h3>{{ item.patientName }} · 档案 #{{ item.patientId }} · {{ item.title }}</h3><p>{{ item.occurredAt || '日期未知' }}<template v-if="item.confidence"> · 可信度 {{ Math.round(Number(item.confidence)*100) }}%</template></p>
+            <div class="review-body"><span class="eyebrow">{{ sourceLabel(item.sourceType) }}</span><h3>{{ item.patientName }} · 档案 #{{ item.patientId }} · {{ item.title }}</h3><p>{{ item.occurredAt || '日期未知' }}<template v-if="item.confidence != null"> · 可信度 {{ Math.round(Number(item.confidence)*100) }}%</template></p>
               <section v-if="item.sourceType === 'MEDICAL_RECORD'" class="queue-qualification">
                 <strong>{{ reviewCategory(item) }}</strong>
                 <p>{{ reviewPresentation(item).sourceText }}</p>
@@ -50,7 +86,7 @@
                 <p class="queue-automatic" :data-tone="reviewPresentation(item).automaticTone">{{ reviewPresentation(item).automaticText }}</p>
                 <p v-if="reviewPresentation(item).observationText">{{ reviewPresentation(item).observationText }}</p>
                 <p v-if="item.verificationStatus != null">{{ reviewPresentation(item).legacyHeading }}: {{ verificationLabel(item.verificationStatus) }}</p>
-                <p>来源核验与 DOCTOR 审核记录不代表诊断或临床适用性判断</p>
+                <p>来源核验和医生复核记录不代表诊断或临床适用性判断。</p>
                 <p v-if="item.reviewChannel === 'DOCTOR' && reviewPresentation(item).mode === 'PARTICIPANT' && !reviewPresentation(item).mismatch">此处仅展示独立通道审核</p>
                 <p v-if="item.reviewChannel === 'LEGACY' && reviewPresentation(item).mode === 'UNAVAILABLE'" role="status">审核信息不可用。仍可查看来源；只有重新加载的预览确认可提交后，才能进行旧版审核。</p>
               </section>
@@ -59,20 +95,50 @@
           </article>
           <el-empty v-if="summaryState === 'ready' && !reviews.length" description="本次视图未返回审核任务" />
         </section>
-      </el-tab-pane>
-      <el-tab-pane label="临床笔记" name="notes">
-        <section class="panel"><PatientSelect v-model="selectedPatientId" :patients="patients" @change="loadPatientContext" /><div class="timeline">
+
+        <section v-show="tab === 'patients'" class="panel assigned-panel">
+          <div class="directory-filters">
+            <el-input v-model="query" clearable maxlength="100" :prefix-icon="Search" placeholder="搜索姓名或档案编号" aria-label="按姓名或档案编号搜索已分配患者" />
+            <button type="button" :aria-pressed="criticalOnly" @click="criticalOnly = !criticalOnly">
+              <el-icon aria-hidden="true"><Warning /></el-icon>仅危急患者
+            </button>
+            <span role="status">显示 {{ filteredPatients.length }} / {{ patients.length }} 人</span>
+          </div>
+          <ul class="directory">
+            <li v-for="(row, index) in filteredPatients" :key="row.id + '-' + index">
+              <div>
+                <button type="button" class="patient-link" @click="selectPatient(row)">{{ patientLabel(row) }}</button>
+                <p>{{ row.careTeamRole }} <strong v-if="Number(row.criticalAlerts)>0" class="critical-count">危急提醒 · {{ row.criticalAlerts }}</strong></p>
+              </div>
+              <div class="vital-time"><span>最近生命体征</span>{{ row.lastVitalAt ? recordedTime(row.lastVitalAt) : '暂无读数' }}</div>
+              <div class="directory-actions">
+                <el-button link type="primary" @click="openNote(row)">添加笔记</el-button>
+                <el-button link @click="openPlan(row)">照护计划</el-button>
+              </div>
+            </li>
+          </ul>
+          <div v-if="summaryState === 'ready' && !filteredPatients.length" class="no-matches">
+            <p>{{ patients.length ? '未找到符合条件的患者' : '暂未分配患者' }}</p>
+            <el-button v-if="patients.length" link type="primary" @click="showWork('patients')">清空筛选</el-button>
+          </div>
+        </section>
+
+        <section v-show="tab === 'followup'" class="panel"><FollowUpList :patient-id="selectedPatientId" /></section>
+        <section v-show="tab === 'medication'" class="panel"><ReconciliationPanel :patient-id="selectedPatientId" :navigation-key="tab" /></section>
+        <section v-show="tab === 'notes'" class="panel">
+          <div class="timeline">
           <article v-for="note in notes" :key="note.id"><span>{{ note.noteType }} · {{ note.createdAt }}</span><h3>{{ note.doctorName || '医疗团队医生' }}</h3><p>{{ note.noteText }}</p><el-tag size="small">{{ note.visibility === 'PATIENT' ? '患者可见' : '仅医疗团队可见' }}</el-tag></article>
           <el-empty v-if="contextState === 'ready' && selectedPatientId && !notes.length" description="该患者暂无临床笔记" />
-        </div></section>
-      </el-tab-pane>
-      <el-tab-pane label="照护计划" name="plans">
-        <section class="panel"><PatientSelect v-model="selectedPatientId" :patients="patients" :disabled="collaborationEditing" @change="loadPatientContext" /><router-link v-if="selectedPatientId" :to="`/care-plans/reports?patientId=${selectedPatientId}`" class="consultation-link" data-testid="doctor-execution-report">就诊准备 · 全部计划</router-link><CollaborationPlans :patient-id="selectedPatientId" :legacy-plans="plans" @editing="collaborationEditing=$event" /><h2>历史内部计划</h2><p>既有临床记录仍为内部记录，复制为协作草稿不会自动发布。</p><div class="plan-grid">
+        </div>
+        </section>
+        <section v-show="tab === 'plans'" class="panel">
+          <router-link v-if="selectedPatientId" :to="`/care-plans/reports?patientId=${selectedPatientId}`" class="consultation-link" data-testid="doctor-execution-report">就诊准备 · 全部计划</router-link><CollaborationPlans :patient-id="selectedPatientId" :legacy-plans="plans" @editing="collaborationEditing=$event" /><h2>历史内部计划</h2><p>既有临床记录仍为内部记录，复制为协作草稿不会自动发布。</p><div class="plan-grid">
           <article v-for="plan in plans" :key="plan.id"><el-tag>历史内部计划 · {{ statusLabel(plan.status) }}</el-tag><h3>{{ plan.title }}</h3><p>{{ plan.instructions }}</p><small>{{ planTypeLabel(plan.planType) }} · 目标日期 {{ plan.targetDate || '持续执行' }}</small></article>
           <el-empty v-if="contextState === 'ready' && selectedPatientId && !plans.length" description="该患者暂无照护计划" />
-        </div></section>
-      </el-tab-pane>
-    </el-tabs>
+        </div>
+        </section>
+      </div>
+    </div>
 
     <el-dialog v-model="noteVisible" title="添加临床笔记" width="min(560px,94vw)">
       <el-form label-position="top"><el-form-item label="患者"><b>{{ activePatient?.name }} · 档案 #{{ activePatient?.id }}</b></el-form-item><el-form-item label="笔记类型"><el-select v-model="noteForm.noteType"><el-option label="随访" value="FOLLOW_UP"/><el-option label="评估" value="ASSESSMENT"/><el-option label="用药" value="MEDICATION"/></el-select></el-form-item><el-form-item label="可见范围"><el-radio-group v-model="noteForm.visibility"><el-radio value="CARE_TEAM">仅医疗团队</el-radio><el-radio value="PATIENT">患者可见</el-radio></el-radio-group></el-form-item><el-form-item label="临床笔记"><el-input v-model="noteForm.noteText" type="textarea" :rows="5" maxlength="4000" show-word-limit/></el-form-item></el-form>
@@ -98,7 +164,8 @@ import MedicalReviewWorkflowDialog from '@/components/medical-record/MedicalRevi
 import { medicalReviewWorkflowCopy as workflowCopy } from '@/components/medical-record/medicalReviewWorkflowCopy';
 import { useCurrentPatient } from '@/composables/useCurrentPatient';
 import MedicalRecordReviewDialog from '@/components/MedicalRecordReviewDialog.vue';
-import { defineComponent, h, inject, onMounted, onUnmounted, reactive, ref, resolveComponent, watch } from 'vue';
+import { computed, defineComponent, h, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { ArrowRight, Bell, Calendar, ChatDotRound, Document, FirstAidKit, Notebook, Refresh, Search, Tickets, User, Warning } from '@element-plus/icons-vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
 import PlanEditor from '@/components/care-plan/PlanEditor.vue';
 import PlanDetail from '@/components/care-plan/PlanDetail.vue';
@@ -140,14 +207,53 @@ const CollaborationPlans = defineComponent({
   }
 });
 
-const PatientSelect = defineComponent({ props:{ modelValue:[Number,String], disabled:Boolean, patients:{type:Array,default:()=>[]} }, emits:['update:modelValue','change'], setup(props,{emit}){return()=>h('div',{class:'patient-filter'},[h('span','患者'),h(resolveComponent('el-select'),{modelValue:props.modelValue,disabled:props.disabled,placeholder:'请选择患者','onUpdate:modelValue':v=>{emit('update:modelValue',v);emit('change',v)}},{default:()=>props.patients.map(p=>h(resolveComponent('el-option'),{key:p.id,label:`${p.name} · #${p.id}`,value:p.id}))})])} });
-const loading=ref(false),saving=ref(false),tab=ref('patients'),summary=ref({}),patients=ref([]),reviews=ref([]),notes=ref([]),plans=ref([]),selectedPatientId=ref(null),activePatient=ref(null),noteVisible=ref(false),planVisible=ref(false),collaborationEditing=ref(false);
+const loading=ref(false),saving=ref(false),tab=ref('reviews'),summary=ref({}),patients=ref([]),reviews=ref([]),notes=ref([]),plans=ref([]),selectedPatientId=ref(null),activePatient=ref(null),noteVisible=ref(false),planVisible=ref(false),collaborationEditing=ref(false);
 const noteForm=reactive({noteType:'FOLLOW_UP',visibility:'CARE_TEAM',noteText:''});
 const planForm=reactive({title:'',planType:'FOLLOW_UP',targetDate:'',instructions:''});
 const medicalReviewTarget=ref(null),aiReviewTarget=ref(null),reviewTargetEpoch=ref(0),reviewCompleted=ref(null);
 const summaryState = ref('idle'), contextState = ref('idle');
 const { currentPatientId: workflowGlobalPatient } = useCurrentPatient();
 const workflowTarget = ref(null), workflowFallback = ref(null), workflowViewState = reactive({ locked: false, dirty: false });
+const workArea = ref(null), query = ref(''), criticalOnly = ref(false);
+const patientTools = [
+  { key: 'followup', label: '告警随访', icon: Bell },
+  { key: 'medication', label: '用药核对', icon: FirstAidKit },
+  { key: 'notes', label: '临床笔记', icon: Document },
+  { key: 'plans', label: '照护计划', icon: Notebook }
+];
+const patientTool = computed(() => patientTools.find(tool => tool.key === tab.value));
+const workTitle = computed(() => patientTool.value?.label || (tab.value === 'reviews'
+  ? '待复核任务' : criticalOnly.value ? '危急患者' : '患者名册'));
+const patientLabel = row => row ? [row.name, '#' + row.id].filter(Boolean).join(' · ') : '—';
+const currentRow = computed(() => patients.value.find(row => String(row.id) === String(selectedPatientId.value)));
+// 患者可有多个有效分配，切换器按档案去重，名册保留服务端的分配顺序与范围。
+const patientChoices = computed(() => [...new Map(patients.value.map(row => [String(row.id), row])).values()]);
+const filteredPatients = computed(() => {
+  const term = query.value.trim().toLowerCase();
+  return patients.value.filter(row => (!criticalOnly.value || Number(row.criticalAlerts) > 0)
+    && patientLabel(row).toLowerCase().includes(term));
+});
+const navigationLocked = computed(() => !!(saving.value || collaborationEditing.value || workflowTarget.value
+  || medicalReviewTarget.value || aiReviewTarget.value || noteVisible.value || planVisible.value));
+const canNavigate = computed(() => summaryState.value === 'ready' && !navigationLocked.value);
+
+function showWork(target, critical = false) {
+  if (!canNavigate.value || !owns(summaryOwner)) return;
+  if (target === 'patients') {
+    query.value = '';
+    criticalOnly.value = critical;
+  } else if (target !== 'reviews' && !currentRow.value) return;
+  tab.value = target;
+  nextTick(() => {
+    if (disposed || tab.value !== target || !owns(summaryOwner)) return;
+    workArea.value?.focus({ preventScroll: true });
+    const area = workArea.value?.getBoundingClientRect();
+    if (area && (area.top > window.innerHeight * 0.65 || area.top < 0)) {
+      workArea.value.scrollIntoView({ block: 'start' });
+    }
+  });
+}
+
 let workflowEpoch = 0;
 function retireReviewWorkflow() { workflowEpoch++; workflowTarget.value = null; Object.assign(workflowViewState, { locked: false, dirty: false }); }
 function openReviewWorkflow(item) {
@@ -182,6 +288,7 @@ function retirePatientContext() {
   Object.assign(planForm,{title:'',planType:'FOLLOW_UP',targetDate:'',instructions:''});
 }
 function retireWorkspace() {
+  query.value = ''; criticalOnly.value = false; tab.value = 'reviews';
   summaryEpoch++; summaryOwner=null; summary.value={}; patients.value=[]; reviews.value=[]; summaryState.value='idle'; loading.value=false;
   retirePatientContext(); selectedPatientId.value=null;
 }
@@ -204,7 +311,10 @@ async function loadAll() {
     const data=res?.data;
     if(res?.code!==200 || !objectRow(data) || !validRows(data.patients) || !data.patients.every(p=>safeId(p.id)) || !validRows(data.reviewQueue) || !data.reviewQueue.every(r=>['MEDICAL_RECORD','AI_ANALYSIS'].includes(r.sourceType) && safeId(r.sourceId) && safeId(r.patientId)))throw new Error('Invalid workspace response');
     summary.value=data; patients.value=data.patients; reviews.value=data.reviewQueue; summaryState.value='ready';
-    if(!patients.value.some(p=>String(p.id)===String(selectedPatientId.value)))selectedPatientId.value=patients.value[0]?.id??null;
+    if (!currentRow.value) {
+      selectedPatientId.value = patients.value.find(p => String(p.id) === String(workflowGlobalPatient.value))?.id ?? patients.value[0]?.id ?? null;
+    }
+    if (!currentRow.value && patientTool.value) tab.value = 'reviews';
     await loadPatientContext();
   } catch {
     if(epoch===summaryEpoch && owns(owner)){summary.value={};patients.value=[];reviews.value=[];retirePatientContext();selectedPatientId.value=null;summaryState.value='error'}
@@ -241,7 +351,7 @@ function reviewPresentation(item) {
 function reviewCategory(item) { return item.reviewChannel==='LEGACY' ? '旧版审核任务' : item.reviewChannel==='DOCTOR' ? 'DOCTOR 通道复核任务' : '当前审核信息' }
 function reviewAction(item) { return item.sourceType!=='MEDICAL_RECORD' || reviewPresentation(item).legacyEntry ? '查看并复核' : '查看来源' }
 function verificationLabel(value) { return ({REVIEW_REQUIRED:'待复核',VERIFIED:'已核验',APPROVED:'已通过',REJECTED:'未通过'})[value] || '不可用' }
-function selectPatient(row){if(!ownsPatientRow(row))return;if(collaborationEditing.value){ElMessage.warning('先关闭协作编辑器或计划详情，再切换患者。');return}selectedPatientId.value=row.id;activePatient.value=row;tab.value='notes';loadPatientContext()}
+function selectPatient(row){if(!ownsPatientRow(row))return;if(collaborationEditing.value){ElMessage.warning('先关闭协作编辑器或计划详情，再切换患者。');return}selectedPatientId.value=row.id;activePatient.value=row;showWork('notes');loadPatientContext()}
 function openNote(row){if(!ownsPatientRow(row))return;if(collaborationEditing.value){ElMessage.warning('先关闭协作编辑器或计划详情，再切换患者。');return}selectedPatientId.value=row.id;loadPatientContext();dialogEpoch++;activePatient.value=row;Object.assign(noteForm,{noteType:'FOLLOW_UP',visibility:'CARE_TEAM',noteText:''});noteVisible.value=true}
 function openPlan(row){if(!ownsPatientRow(row))return;if(collaborationEditing.value){ElMessage.warning('先关闭协作编辑器或计划详情，再切换患者。');return}selectedPatientId.value=row.id;loadPatientContext();dialogEpoch++;activePatient.value=row;Object.assign(planForm,{title:'',planType:'FOLLOW_UP',targetDate:'',instructions:''});planVisible.value=true}
 async function submitNote(){if(saving.value)return;if(!noteForm.noteText.trim()){ElMessage.warning('请输入临床笔记。');return}const epoch=dialogEpoch,patientId=selectedPatientId.value;saving.value=true;try{await saveDoctorNote({patientId,...noteForm});if(epoch!==dialogEpoch||patientId!==selectedPatientId.value||!noteVisible.value)return;ElMessage.success('临床笔记已保存。');noteVisible.value=false;await loadPatientContext()}finally{saving.value=false}}
@@ -269,21 +379,194 @@ onUnmounted(()=>{disposed=true;retireWorkspace();window.removeEventListener('aut
 </script>
 
 <style scoped>
-.doctor-page { min-width: 0; }
-.patient-context-panel { display: grid; gap: 16px; margin-bottom: 20px; }
-.patient-context-heading h2 { margin: 0 0 5px; font-size: 18px; }
-.patient-context-heading p { line-height: 1.7; }
-.metric-grid article { min-width: 0; }
-.doctor-page .metric-grid span, .doctor-page .metric-grid small, .doctor-page .review-card p { line-height: 1.7; font-size: 14px; }
-.doctor-page .review-card { flex-wrap: wrap; align-items: flex-start; }
-.doctor-page .review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.review-actions :deep(.el-button) { margin: 0; }
-
-.review-body{min-width:0;flex:1;overflow-wrap:anywhere}.queue-qualification{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle)}.queue-qualification p{margin:6px 0;line-height:1.6}.queue-automatic{font-weight:600}.queue-automatic[data-tone="success"]{color:var(--care-800)}.review-actions{flex-shrink:0;max-width:100%}.review-actions :deep(.el-button){min-height:44px;height:auto;white-space:normal}.review-actions :deep(.el-button:focus-visible){outline:3px solid var(--care-600);outline-offset:3px}.review-subset{line-height:1.6}
-
-.collaboration-plans{margin:20px 0;padding:16px 0;border-bottom:1px solid var(--line)}:deep(.collaboration-plans > button),:deep(.collaboration-plans > div > button){min-height:44px;max-width:100%;margin:8px 12px 8px 0;padding:10px 14px;border:1px solid var(--care-600);border-radius:8px;background:var(--paper);color:var(--care-800);font:inherit;cursor:pointer;overflow-wrap:anywhere}:deep(.collaboration-plans button:focus-visible){outline:3px solid var(--care-600);outline-offset:3px}
-
-.care-inboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.care-inboxes .consultation-entry { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }.care-inboxes .consultation-link { justify-content: flex-start; margin-top: auto; }@media(max-width:850px){.care-inboxes{grid-template-columns:1fr}}
-.consultation-entry{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 0;padding:20px;border:1px solid var(--care-100);border-radius:16px;background:var(--care-50)}.consultation-entry h2{font-size:18px;margin:0 0 6px;color:var(--care-950)}.consultation-entry p{margin:0;color:var(--ink-500);line-height:1.6}.consultation-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:8px 0;color:var(--care-700);text-decoration:none;font-weight:600}@media(max-width:600px){.consultation-entry{align-items:stretch;flex-direction:column}.consultation-link{justify-content:center}}
-.doctor-page{max-width:1440px;margin:0 auto;padding:32px}.panel-head,.review-card,.review-actions,.patient-filter{display:flex;align-items:center;justify-content:space-between;gap:16px}.eyebrow{color:var(--care-700);text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.08em}.panel p,.review-card p{margin:0;color:var(--ink-500)}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.metric-grid article,.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px}.metric-grid span,.metric-grid small{display:block;color:var(--ink-500)}.metric-grid strong{display:block;font-size:30px;margin:8px 0;color:var(--care-950)}.metric-grid .risk strong{color:var(--danger)}.doctor-tabs{background:transparent}.panel{min-height:0}.patient-link{border:0;background:none;color:var(--care-600);font:inherit;font-weight:700;cursor:pointer}.review-list{display:grid;gap:12px}.review-card{padding:18px;border:1px solid var(--line);border-radius:14px}.review-card h3{margin:6px 0}.patient-filter{justify-content:flex-start;margin-bottom:18px}.patient-filter span{font-weight:700}.patient-filter :deep(.el-select){width:min(320px,100%)}.timeline,.plan-grid{display:grid;gap:12px}.timeline article,.plan-grid article{padding:18px;border-left:4px solid var(--care-600);border-radius:12px;background:var(--surface-subtle)}.timeline h3,.plan-grid h3{margin:6px 0}.timeline p,.plan-grid p{white-space:pre-wrap;color:var(--ink-800)}.plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.metric-grid{grid-template-columns:repeat(2,1fr)}.doctor-page{padding:18px 12px}.review-card{align-items:flex-start;flex-direction:column}.plan-grid{grid-template-columns:1fr}}@media(max-width:520px){.metric-grid{grid-template-columns:1fr}.review-actions{width:100%}.review-actions .el-button{flex:1}}
+.doctor-page {
+  max-width: 1440px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: clamp(12px, 2vw, 28px);
+  color: var(--ink-950);
+  container: doctor / inline-size;
+}
+.doctor-page h2 { margin: 0; font-size: 1.1rem; line-height: 1.45; }
+.doctor-page p { margin: 0; line-height: 1.6; color: var(--ink-500); }
+.doctor-page [role="alert"] { color: var(--danger); }
+.doctor-page :is(button, a):focus-visible, .work-area:focus-visible {
+  outline: 3px solid var(--care-600);
+  outline-offset: 3px;
+}
+.doctor-page button:not(.el-button) {
+  font: inherit;
+  min-height: 44px;
+  min-width: 0;
+  color: var(--ink-800);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.doctor-page button:disabled { cursor: default; }
+.doctor-actions, .review-actions, .directory-actions, .directory-filters, .patient-readout, .work-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.consultation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  color: var(--care-700);
+  font-weight: 650;
+  text-decoration: none;
+}
+.consultation-link:hover, .patient-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.doctor-page .el-icon { flex: none; font-size: 1.12em; }
+.doctor-page .workload h2 { font-size: .92rem; color: var(--ink-700); }
+.workload-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0 20px;
+}
+.workload-tile, .panel {
+  min-width: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: clamp(14px, 1.5vw, 22px);
+}
+.workload-tile {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  text-align: start;
+  color: var(--ink-800);
+  padding-block: 14px;
+  position: relative;
+  gap: 5px;
+}
+button.workload-tile::after { content: '→'; position: absolute; right: 1rem; top: 14px; color: var(--care-700); }
+button.workload-tile > span { padding-right: 1.25rem; }
+.workload-tile > span { display: flex; gap: .45rem; align-items: center; font-weight: 650; line-height: 1.45; }
+.workload-tile > span .el-icon { color: var(--care-700); }
+.workload-tile > strong { font-variant-numeric: tabular-nums; font-size: 1.9rem; line-height: 1.2; color: var(--ink-950); }
+.workload-tile > small, .work-heading span, .directory-filters > span, .review-subset, .vital-time span, .patient-tools p {
+  color: var(--ink-500); font-size: .875rem; line-height: 1.55;
+}
+.workload-tile.urgent :is(strong,.el-icon), .patient-readout strong, .critical-count { color: var(--danger); }
+button.workload-tile:enabled:hover, .patient-shortcuts button:enabled:hover { background: var(--surface-hover); }
+button.workload-tile[aria-pressed="true"] {
+  background: var(--care-50);
+  border-color: var(--care-600);
+  box-shadow: inset 0 0 0 1px var(--care-600);
+}
+button.workload-tile.urgent[aria-pressed="true"] {
+  background: var(--danger-soft); border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger);
+}
+.doctor-columns {
+  display: grid;
+  align-items: start;
+  grid-template-areas: "work patient";
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 26%);
+  gap: 18px;
+}
+.patient-tools { grid-area: patient; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
+.patient-tools :deep(.el-select__wrapper), .directory-filters :deep(.el-input__wrapper) { min-height: 44px; }
+.patient-readout, .work-heading { justify-content: space-between; overflow-wrap: anywhere; }
+.patient-shortcuts { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 10px; }
+.patient-shortcuts button, .directory-filters button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .65rem;
+  text-align: start;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+}
+.patient-shortcuts button .el-icon:last-child { margin-inline-start: auto; font-size: .86em; }
+.patient-shortcuts button[aria-pressed="true"] { background: var(--care-50); color: var(--care-800); font-weight: 700; }
+.patient-shortcuts button:disabled:not([aria-pressed="true"]) { color: var(--disabled-text); }
+.work-area { grid-area: work; min-width: 0; scroll-margin-top: 7rem; overflow-wrap: anywhere; }
+.work-heading { margin: 0 0 10px; }
+.review-list { padding-block: 12px; }
+.review-subset { padding-bottom: 10px; }
+.review-card {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.review-body { flex: 1 1 22rem; min-width: 0; }
+.eyebrow { color: var(--care-700); font-size: .875rem; font-weight: 700; }
+.review-card h3, .timeline h3, .plan-grid h3 { margin: 5px 0; font-size: 1rem; line-height: 1.5; }
+.queue-qualification { margin-top: 12px; padding: 12px 15px; border-radius: 10px; background: var(--surface-subtle); font-size: .92rem; }
+.queue-qualification p { margin-top: 5px; }
+.queue-automatic { font-weight: 600; }
+.queue-automatic[data-tone="success"] { color: var(--care-800); }
+.review-actions { max-width: 100%; gap: 8px; }
+.review-actions :deep(.el-button), .directory-actions :deep(.el-button) {
+  margin: 0;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  max-width: 100%;
+}
+.directory-filters .el-input { flex: 1 1 12rem; min-width: 0; }
+.directory-filters button { border-color: var(--line-strong); }
+.directory-filters button[aria-pressed="true"] { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.directory { margin: 14px 0 0; padding: 0; list-style: none; }
+.directory li { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) auto; gap: 8px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.directory .patient-link { border: 0; padding: 0; text-align: start; background: transparent; color: var(--care-700); font-weight: 700; }
+.critical-count { display: inline-block; border-radius: 6px; padding: 1px 7px; background: var(--danger-soft); }
+.vital-time span { display: block; }
+.no-matches { display: grid; justify-items: center; padding: 28px 0; }
+.timeline, .plan-grid { display: grid; gap: 12px; }
+.timeline article, .plan-grid article { padding: 18px; border-left: 4px solid var(--care-600); border-radius: 12px; background: var(--surface-subtle); }
+.timeline p, .plan-grid p { white-space: pre-wrap; color: var(--ink-800); }
+.plan-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); margin-top: 1rem; }
+.collaboration-plans { margin: 20px 0; padding: 16px 0; border-bottom: 1px solid var(--line); }
+:deep(.collaboration-plans > button), :deep(.collaboration-plans > div > button) {
+  min-height: 44px;
+  max-width: 100%;
+  margin: 8px 12px 8px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--care-600);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--care-800);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+@container doctor (max-width: 60rem) {
+  .doctor-columns { grid-template-areas: "patient" "work"; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .patient-tools { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; }
+  .patient-tools :is(nav,p) { grid-column: 1 / -1; }
+  .patient-shortcuts { grid-template-columns: repeat(4, minmax(0,1fr)); padding-top: 6px; }
+  .patient-shortcuts button .el-icon:last-child { display: none; }
+  .patient-shortcuts button { justify-content: center; background: var(--surface-subtle); }
+}
+@container doctor (max-width: 45rem) {
+  .workload-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .workload-tile { padding: 11px; gap: 4px; }
+  .workload-tile strong { font-size: 1.55rem; }
+  .workload-tile small, button.workload-tile::after { display: none; }
+  button.workload-tile > span { padding: 0; }
+  .patient-shortcuts { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .directory li { grid-template-columns: minmax(0,1fr); }
+  .directory-actions { justify-content: flex-start; }
+  .vital-time span { display: inline-block; margin-inline-end: .6rem; }
+  .review-actions { width: 100%; }
+  .review-actions :deep(.el-button) { flex: 1 1 9rem; }
+}
+@container doctor (max-width: 26rem) {
+  .doctor-actions { gap: 4px 10px; font-size: .9rem; }
+  .directory-filters .el-input { flex-basis: 100%; }
+  .workload-tile > span, .patient-shortcuts button { font-size: .9rem; }
+  .patient-shortcuts button { gap: 6px; padding: 7px; }
+}
 </style>

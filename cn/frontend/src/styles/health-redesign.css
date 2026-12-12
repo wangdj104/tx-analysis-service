@@ -1,10 +1,10 @@
 /* Chengxin Health shared design tokens and business components. */
 :root {
-  --care-950: #273e27; --care-900: #34522f; --care-800: #3b5e34; --care-700: #486d42;
-  --care-600: #5b7e4e; --care-500: #7d9b68; --care-200: #cfddbf; --care-100: #e9f0df; --care-50: #f2f6ea;
-  --ink-950: #2d412b; --ink-800: #40533a; --ink-700: #51624a; --ink-500: #5f7055; --ink-400: #66765d;
-  --line-strong: #cbd6c1; --line: #dfe6d8; --line-soft: #edf0e6; --paper: #fff; --page: #f7f8f2;
-  --control-border: #809172; --success: #26734d; --success-soft: #edf6ef;
+  --care-950: #153d33; --care-900: #1c5144; --care-800: #27604f; --care-700: #347a63;
+  --care-600: #407e69; --care-500: #609781; --care-200: #c4e1d6; --care-100: #e3f1eb; --care-50: #eef6f2;
+  --ink-950: #20332d; --ink-800: #354d43; --ink-700: #4a6157; --ink-500: #60736c; --ink-400: #60736c;
+  --line-strong: #c4d5cc; --line: #d9e5df; --line-soft: #e9f0ed; --paper: #fff; --page: #f5f8f7;
+  --control-border: #728e81; --success: #26734d; --success-soft: #edf6ef;
   --warning: #8c5717; --warning-soft: #fff6e7; --danger: #ad3c36; --danger-soft: #fff0ef;
   --info: #526878; --info-soft: #edf3f7;
   --sidebar-width: 248px;
@@ -12,7 +12,7 @@
   --app-page-bg: var(--page); --app-surface: var(--paper); --app-border: var(--line); --app-divider-soft: var(--line-soft);
   --app-header-gradient: var(--paper); --app-card-tint-top: var(--paper); --app-toolbar-tint: var(--surface-subtle); --app-module-tint: var(--paper);
   --app-brand-gradient-v: var(--care-700); --app-brand-gradient-135: var(--care-700);
-  --app-radius-xl: 20px; --app-radius-lg: 18px; --app-radius-md: 11px; --app-radius-sm: 8px;
+  --app-radius-xl: 16px; --app-radius-lg: 14px; --app-radius-md: 11px; --app-radius-sm: 8px;
   --app-shadow-xs: 0 1px 2px rgb(43 64 37 / 2%); --app-shadow-panel: 0 4px 20px rgb(43 64 37 / 3%); --app-shadow-lifted: 0 10px 30px rgb(43 64 37 / 8%);
   --app-content-max: 1500px;
   --el-color-primary: var(--care-700); --el-color-primary-light-3: #5b9981; --el-color-primary-light-5: #8fb9a7;

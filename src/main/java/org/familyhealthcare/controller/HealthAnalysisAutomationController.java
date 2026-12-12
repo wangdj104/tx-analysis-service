@@ -24,9 +24,18 @@ public class HealthAnalysisAutomationController {
     @ExceptionHandler(org.familyhealthcare.service.HealthAnalysisRunConflictException.class)
     @ResponseStatus(org.springframework.http.HttpStatus.CONFLICT)
     public Result<String> staleRun(org.familyhealthcare.service.HealthAnalysisRunConflictException failure){return Result.error(409,failure.getMessage());}
+    @GetMapping("/analysis/{id}/review")
+    @io.swagger.annotations.ApiOperation("Preview a pending analysis draft")
+    public Result<AiAnalysisRecord> preview(@PathVariable Long id) {
+        return Result.ok(service.reviewPreview(id));
+    }
+
     @PostMapping("/analysis/{id}/review") public Result<AiAnalysisRecord> review(@PathVariable Long id,@RequestBody Map<String,Object> body){
-        boolean approved=Boolean.parseBoolean(String.valueOf(body.getOrDefault("approved",false)));
-        boolean notify=Boolean.parseBoolean(String.valueOf(body.getOrDefault("notify",false)));
+        if (!(body.get("approved") instanceof Boolean) || !(body.getOrDefault("notify", false) instanceof Boolean)) {
+            return Result.error(400, org.familyhealthcare.util.ExportLocalization.text("Invalid review decision.", "请明确选择审核结果。"));
+        }
+        boolean approved = (Boolean) body.get("approved");
+        boolean notify = (Boolean) body.getOrDefault("notify", false);
         return Result.ok(service.reviewAnalysis(id,approved,notify));
     }
 }

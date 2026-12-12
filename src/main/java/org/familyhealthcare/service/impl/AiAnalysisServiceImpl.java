@@ -323,17 +323,17 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         sb.append("- Average ultrafiltration volume: ").append(fmt(stats.getAvgUfAmount())).append(" kg\n");
         sb.append("- averageAverage daily weight gain: ").append(fmt(stats.getAvgDailyWeightGain())).append(" kg/days\n");
         sb.append("- Ultrafiltration target rate: ").append(fmt(stats.getDehydrationMatchRate())).append("%\n");
-        sb.append("- Excessive ultrafiltration: ").append(nvl(stats.getTooMuchCount())).append(" times\n");
-        sb.append("- Insufficient ultrafiltration: ").append(nvl(stats.getInsufficientCount())).append(" times\n");
-        sb.append("- Ultrafiltration on target: ").append(nvl(stats.getMatchCount())).append(" times\n");
-        sb.append("- Weight gain within target(3%-5%Dry Weight): ").append(nvl(stats.getIdealGainCount())).append(" times\n");
-        sb.append("- weight gainbelow3%Dry Weight: ").append(nvl(stats.getUnder3pctCount())).append(" times\n");
-        sb.append("- weight gain exceedsDry Weight5%: ").append(nvl(stats.getOver5pctCount())).append(" times\n");
+        sb.append("- Excessive ultrafiltration: ").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getTooMuchCount())).append(" times\n");
+        sb.append("- Insufficient ultrafiltration: ").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getInsufficientCount())).append(" times\n");
+        sb.append("- Ultrafiltration on target: ").append(fmt(stats.getDehydrationMatchRate() == null ? null : stats.getMatchCount())).append(" times\n");
+        sb.append("- Weight gain within target(3%-5%Dry Weight): ").append(fmt(stats.getIdealGainCount())).append(" times\n");
+        sb.append("- weight gainbelow3%Dry Weight: ").append(fmt(stats.getUnder3pctCount())).append(" times\n");
+        sb.append("- weight gain exceedsDry Weight5%: ").append(fmt(stats.getOver5pctCount())).append(" times\n");
         sb.append("- Average systolic pressure: ").append(fmt(stats.getAvgSystolicBp())).append(" mmHg\n");
         sb.append("- Average diastolic pressure: ").append(fmt(stats.getAvgDiastolicBp())).append(" mmHg\n");
-        sb.append("- Blood PressureAbnormal: ").append(nvl(stats.getBpAbnormalCount())).append(" times\n");
-        sb.append("- systolicAbnormal: ").append(nvl(stats.getBpSysAbnormalCount())).append(" times\n");
-        sb.append("- diastolicAbnormal: ").append(nvl(stats.getBpDiaAbnormalCount())).append(" times\n");
+        sb.append("- Blood PressureAbnormal: ").append(fmt(stats.getBpAbnormalCount())).append(" times\n");
+        sb.append("- systolicAbnormal: ").append(fmt(stats.getBpSysAbnormalCount())).append(" times\n");
+        sb.append("- diastolicAbnormal: ").append(fmt(stats.getBpDiaAbnormalCount())).append(" times\n");
 
         appendDryWeightSection(sb, dryWeightList, timeType, timeValue);
         appendOffVsDrySection(sb, chartData);
@@ -398,7 +398,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         List<DryWeightMonthly> inPeriod = filterDryWeightsInPeriod(dryWeightList, timeType, timeValue);
         sb.append("\n【WeekwithinDry WeightMonthly setset】\n");
         if (inPeriod.isEmpty()) {
-            sb.append("-  (this Weeknot entryDry Weight, Please combineAverage post-dialysis weight and weight gainconditioninference) \n");
+            sb.append(text("- No dry weight recorded for this period.\n", "- 本周期未录入干体重。\n"));
             return;
         }
         for (DryWeightMonthly d : inPeriod) {
@@ -435,8 +435,9 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
     }
 
     private String buildDryWeightCalcHint(DialysisStatsVO stats, BigDecimal refDry) {
-        if (refDry == null) {
-            return "- missingDry WeightMonthly record, Please based onAverage post-dialysis weight and fluid removal/weight gaintrendprovideadjustrecommendation. \n";
+        if (refDry == null || stats.getDehydrationMatchRate() == null) {
+            return text("- Missing dry weight or ultrafiltration data. No estimate is available.\n",
+                    "- 缺少周期内的干体重或超滤评估数据，无法测算。\n");
         }
         BigDecimal avgOff = stats.getAvgOffWeight();
         if (avgOff == null) {
@@ -475,9 +476,6 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
         if (!inPeriod.isEmpty()) {
             return inPeriod.get(0).getDryWeight();
         }
-        if (!dryWeightList.isEmpty()) {
-            return dryWeightList.get(0).getDryWeight();
-        }
         return null;
     }
 
@@ -491,26 +489,15 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
                     .sorted(Comparator.comparing(DryWeightMonthly::getYearMonth).reversed())
                     .collect(Collectors.toList());
         }
-        String type = timeType != null ? timeType.toLowerCase() : "";
+        // 只取与统计周期重叠的月份，跨月周包含两个月，禁止借用其他月份的参考值。
+        org.familyhealthcare.util.HealthDateRange range = org.familyhealthcare.util.HealthDateRange.of(timeType, timeValue);
+        String first = java.time.YearMonth.from(range.from).toString();
+        String last = java.time.YearMonth.from(range.to).toString();
         return all.stream()
-                .filter(d -> matchesPeriod(d.getYearMonth(), type, timeValue))
+                .filter(d -> d.getYearMonth() != null && d.getYearMonth().compareTo(first) >= 0
+                        && d.getYearMonth().compareTo(last) <= 0)
                 .sorted(Comparator.comparing(DryWeightMonthly::getYearMonth).reversed())
                 .collect(Collectors.toList());
-    }
-
-    private boolean matchesPeriod(String yearMonth, String timeType, String timeValue) {
-        if (yearMonth == null) {
-            return false;
-        }
-        switch (timeType) {
-            case "year":
-                return yearMonth.startsWith(timeValue);
-            case "week":
-                return true;
-            case "month":
-            default:
-                return yearMonth.equals(timeValue);
-        }
     }
 
     private String formatPeriod(String timeType, String timeValue) {
@@ -528,7 +515,7 @@ public class AiAnalysisServiceImpl implements AiAnalysisService {
 
     private String fmt(Object val) {
         if (val == null) {
-            return "0.00";
+            return text("unavailable", "暂无数据");
         }
         if (val instanceof BigDecimal) {
             return ((BigDecimal) val).setScale(2, RoundingMode.HALF_UP).toString();

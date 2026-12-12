@@ -29,6 +29,9 @@ import org.familyhealthcare.service.familyassistance.FamilyAssistanceProperties;
 import org.familyhealthcare.service.familyassistance.FamilyAssistanceRepository;
 import org.familyhealthcare.service.familyassistance.FamilyAssistanceService;
 import org.familyhealthcare.service.medicationexecution.MedicationExecutionProperties;
+import org.familyhealthcare.service.medicationexecution.MedicationExecutionAuthorizationService;
+import org.familyhealthcare.entity.MedicationIntake;
+import org.familyhealthcare.entity.MedicationReminder;
 import org.familyhealthcare.service.medicationexecution.MedicationExecutionRepository;
 import org.familyhealthcare.service.medicationexecution.MedicationTrackedReminderAdapter;
 import org.familyhealthcare.service.medicationexecution.MedicationTrackingGuard;
@@ -644,6 +647,128 @@ class NotificationSafetyPrimitivesTest {
             }
             when(rows.next()).thenReturn(true, false);
             return rows;
+        }
+    }
+
+    @Nested
+    class LegacyMedicationReminder {
+        private JdbcTemplate jdbc;
+        private MedicationExecutionAuthorizationService auth;
+        private MedicationTrackingGuard tracking;
+        private MedicationIntake intake;
+        private MedicationReminder plan;
+
+        @BeforeEach void initialize() {
+            jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                    "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1"));
+            jdbc.execute("CREATE TABLE medication(id BIGINT PRIMARY KEY,patient_id BIGINT,is_active INT)");
+            jdbc.execute("CREATE TABLE medication_reminder(id BIGINT PRIMARY KEY,patient_id BIGINT,user_id BIGINT,"
+                    + "medication_id BIGINT,enabled INT,remind_time VARCHAR(10),repeat_days VARCHAR(20),dosage VARCHAR(100))");
+            jdbc.execute("CREATE TABLE medication_intake(id BIGINT PRIMARY KEY,patient_id BIGINT,user_id BIGINT,"
+                    + "medication_id BIGINT,reminder_id BIGINT,status VARCHAR(20),scheduled_at TIMESTAMP,"
+                    + "snooze_until TIMESTAMP,dosage VARCHAR(100))");
+            jdbc.execute("CREATE TABLE notification_delivery_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                    + "recipient_user_id BIGINT,patient_id BIGINT,event_type VARCHAR(40),title VARCHAR(200),"
+                    + "delivery_status VARCHAR(20),detail VARCHAR(1000))");
+            jdbc.update("INSERT INTO medication VALUES(3,2,1)");
+            jdbc.update("INSERT INTO medication_reminder VALUES(4,2,1,3,1,'08:00',NULL,NULL)");
+            jdbc.update("INSERT INTO medication_intake VALUES(5,2,1,3,4,'PENDING','2026-10-13 08:00:00',NULL,NULL)");
+            auth = mock(MedicationExecutionAuthorizationService.class);
+            when(auth.owner(2L)).thenReturn(1L);
+            tracking = newGuard();
+            plan = new MedicationReminder();
+            plan.setId(4L); plan.setPatientId(2L); plan.setUserId(1L); plan.setMedicationId(3L);
+            plan.setRemindTime("08:00"); plan.setEnabled(1);
+            intake = new MedicationIntake();
+            intake.setId(5L); intake.setPatientId(2L); intake.setUserId(1L); intake.setMedicationId(3L);
+            intake.setReminderId(4L); intake.setStatus("PENDING");
+            intake.setScheduledAt(LocalDate.of(2026, 10, 13).atTime(8, 0));
+        }
+
+        private MedicationTrackingGuard newGuard() {
+            // 只替换外围权限锁和元数据，服药记录、发送占用与事务使用真实 H2 连接。
+            MedicationExecutionRepository repository = spy(new MedicationExecutionRepository(jdbc, null, null, auth));
+            doReturn(null).when(repository).lockBoundarySubjects(anyLong(), anyCollection());
+            return new MedicationTrackingGuard(jdbc, new MedicationExecutionProperties(), auth, repository, null) {
+                @Override public boolean storageAvailable() { return false; }
+            };
+        }
+
+        @Test void concurrentTicksCannotRepeatAnUncertainDelivery() throws Exception {
+            MedicationTrackingGuard second = newGuard();
+            java.util.concurrent.CyclicBarrier ready = new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                java.util.concurrent.Future<Long> first = pool.submit(() -> {
+                    ready.await(5, TimeUnit.SECONDS); return tracking.claimLegacyReminder(intake, plan);
+                });
+                java.util.concurrent.Future<Long> other = pool.submit(() -> {
+                    ready.await(5, TimeUnit.SECONDS); return second.claimLegacyReminder(intake, plan);
+                });
+                Long a = first.get(10, TimeUnit.SECONDS), b = other.get(10, TimeUnit.SECONDS);
+                assertNotEquals(a == null, b == null);
+                tracking.recordLegacyReminderResult(a == null ? b : a, CarePlanNotificationTransport.DeliveryOutcome.UNKNOWN);
+                assertNull(newGuard().claimLegacyReminder(intake, plan));
+                assertEquals("UNKNOWN", jdbc.queryForObject("SELECT delivery_status FROM notification_delivery_log", String.class));
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+
+        @Test void inactiveMemberCannotBlockTheNextIntake() {
+            when(auth.owner(2L)).thenThrow(MedicationExecutionAuthorizationService.denied()).thenReturn(1L);
+            assertNull(tracking.claimLegacyReminder(intake, plan));
+            assertNotNull(tracking.claimLegacyReminder(intake, plan));
+        }
+
+        @Test void expiredTasksDoNotSendOrCancelASnoozeThatIsStillDue() {
+            org.familyhealthcare.service.impl.MedicationReminderServiceImpl service =
+                    new org.familyhealthcare.service.impl.MedicationReminderServiceImpl();
+            org.familyhealthcare.mapper.MedicationReminderMapper plans = mock(org.familyhealthcare.mapper.MedicationReminderMapper.class);
+            org.familyhealthcare.mapper.MedicationMapper medicines = mock(org.familyhealthcare.mapper.MedicationMapper.class);
+            org.familyhealthcare.entity.Medication medicine = new org.familyhealthcare.entity.Medication();
+            medicine.setId(3L); medicine.setPatientId(2L); medicine.setIsActive(1);
+            when(plans.selectById(4L)).thenReturn(plan);
+            when(medicines.selectById(3L)).thenReturn(medicine);
+            org.familyhealthcare.mapper.NotificationChannelMapper channels =
+                    mock(org.familyhealthcare.mapper.NotificationChannelMapper.class);
+            org.familyhealthcare.service.NotificationDeliveryService delivery =
+                    new org.familyhealthcare.service.NotificationDeliveryService();
+            ReflectionTestUtils.setField(delivery, "mapper", channels);
+            ReflectionTestUtils.setField(service, "delivery", delivery);
+            ReflectionTestUtils.setField(service, "baseMapper", plans);
+            ReflectionTestUtils.setField(service, "medicationMapper", medicines);
+            ReflectionTestUtils.setField(service, "medicationIntakeMapper",
+                    mock(org.familyhealthcare.mapper.MedicationIntakeMapper.class));
+            ReflectionTestUtils.setField(service, "tracking", tracking);
+            java.time.LocalDateTime now = intake.getScheduledAt().plusDays(1);
+            ReflectionTestUtils.invokeMethod(service, "processDueReminder", intake, now);
+            assertEquals("MISSED", intake.getStatus());
+            verifyNoInteractions(channels);
+            // 原定时间已过，但用户稍后提醒的时间仍在有效期内。
+            intake.setStatus("SNOOZED");
+            intake.setSnoozeUntil(now.plusMinutes(5));
+            ReflectionTestUtils.invokeMethod(service, "processDueReminder", intake, now);
+            verifyNoInteractions(channels);
+            ReflectionTestUtils.invokeMethod(service, "processDueReminder", intake, now.plusMinutes(5));
+            verify(channels).selectList(any());
+            assertEquals("SNOOZED", intake.getStatus());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM notification_delivery_log", Integer.class));
+        }
+
+        @Test void explicitlySnoozedIntakeHasItsOwnDelivery() {
+            Long first = tracking.claimLegacyReminder(intake, plan);
+            assertNotNull(first);
+            tracking.recordLegacyReminderResult(first, CarePlanNotificationTransport.DeliveryOutcome.DELIVERED);
+            intake.setStatus("SNOOZED");
+            intake.setSnoozeUntil(intake.getScheduledAt().plusMinutes(15));
+            jdbc.update("UPDATE medication_intake SET status='SNOOZED',snooze_until=? WHERE id=5", intake.getSnoozeUntil());
+            Long second = tracking.claimLegacyReminder(intake, plan);
+            assertNotNull(second);
+            tracking.recordLegacyReminderResult(second, CarePlanNotificationTransport.DeliveryOutcome.FAILED);
+            assertNull(tracking.claimLegacyReminder(intake, plan));
+            assertEquals(Arrays.asList("DELIVERED", "FAILED"), jdbc.queryForList(
+                    "SELECT delivery_status FROM notification_delivery_log ORDER BY id", String.class));
         }
     }
 

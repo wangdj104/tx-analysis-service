@@ -170,27 +170,47 @@ public class HealthAnalysisAutomationService {
         } finally { LocaleContextHolder.setLocaleContext(previousLocale); }
     }
 
-    public AiAnalysisRecord reviewAnalysis(Long id, boolean approved, boolean notify) {
+    /** 临床工作台只允许打开本人保存且当前仍可管理的患者草稿。 */
+    public AiAnalysisRecord reviewPreview(Long id) {
         AiAnalysisRecord record = analysisRecords.selectById(id);
         Long userId = scope.requireUserId();
         if (record == null || !Objects.equals(record.getUserId(), userId)) {
             throw new IllegalArgumentException(text("Analysis draft does not exist.", "分析草稿不存在。"));
         }
         if (!"REVIEW_REQUIRED".equals(record.getReviewStatus())) {
-            throw new IllegalArgumentException(text("This analysis draft has already been reviewed.", "该分析草稿已完成审核。"));
+            throw new AiReviewConflictException();
         }
         // 审核会写记录，即使拒绝草稿或不发通知，也必须先有当前完整档案写权限，不能先改字段再校验。
         if (record.getPatientId() == null) throw new IllegalStateException(text("Select a patient", "请选择患者"));
-        Patient patient = scope.requirePatientAccess(record.getPatientId(), null, true);
+        scope.requirePatientAccess(record.getPatientId(), null, true);
+        return record;
+    }
+
+    public AiAnalysisRecord reviewAnalysis(Long id, boolean approved, boolean notify) {
+        AiAnalysisRecord record = reviewPreview(id);
+        Long userId = scope.requireUserId();
         record.setReviewStatus(approved ? "APPROVED" : "REJECTED");
         record.setReviewedBy(userId);
         record.setReviewedAt(LocalDateTime.now());
-        analysisRecords.updateById(record);
+        // 仅成功改变待审核状态的请求可以发送通知。禁止把读出的旧正文整行写回。
+        if (analysisRecords.reviewPending(id, record.getPatientId(), userId, userId,
+                record.getReviewStatus(), record.getReviewedAt()) != 1) {
+            throw new AiReviewConflictException();
+        }
         if (approved && notify) {
-            String title = "Reviewed health analysis · " + (patient == null ? "Family member" : patient.getName());
+            String title = text("Reviewed health analysis", "健康分析已审核");
             String content = record.getAnalysisContent() == null ? "The reviewed analysis is available in Chengxin Health."
                     : record.getAnalysisContent().substring(0, Math.min(record.getAnalysisContent().length(), 3500));
-            delivery.notifyUser(userId, "HEALTH_ANALYSIS_REVIEWED", title, content);
+            try {
+                Map<Long, org.familyhealthcare.service.careplan.CarePlanNotificationTransport.DeliveryOutcome> outcomes =
+                        delivery.notifyUserOutcomes(userId, Collections.emptyList(), "HEALTH_ANALYSIS_REVIEWED", title, content);
+                record.setReviewNotificationDelivered(!outcomes.isEmpty() && outcomes.values().stream()
+                        .allMatch(outcome -> outcome == org.familyhealthcare.service.careplan.CarePlanNotificationTransport.DeliveryOutcome.DELIVERED));
+            } catch (RuntimeException failure) {
+                // 审核已落库。渠道查询或发送异常不能诱导用户再次审批。
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Review notification not confirmed, recordId={}", id, failure);
+                record.setReviewNotificationDelivered(false);
+            }
         }
         return record;
     }

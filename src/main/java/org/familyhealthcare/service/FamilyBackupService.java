@@ -17,6 +17,16 @@ import static org.familyhealthcare.util.ExportLocalization.text;
 
 @Service
 public class FamilyBackupService {
+    public static final int MAX_ZIP_BYTES = 100 * 1024 * 1024;
+    static final int MAX_JSON_BYTES = 200 * 1024 * 1024;
+
+    public static void requireArchiveSize(long size, boolean compressed) {
+        if (size > (compressed ? MAX_ZIP_BYTES : MAX_JSON_BYTES)) {
+            throw new org.familyhealthcare.service.workflow.WorkflowException(413, "ARCHIVE_TOO_LARGE",
+                    text("Backups allow up to 100 MiB compressed and 200 MiB uncompressed. Export one family member at a time.",
+                            "备份压缩后不能超过 100 MiB，解压后不能超过 200 MiB。请按家庭成员分别导出。"));
+        }
+    }
     @Autowired private org.familyhealthcare.service.medicalrecord.MedicalRecordValidityProjection medicalValidity;
     @Autowired private org.familyhealthcare.service.visitquestion.VisitQuestionProjection questionProjection;
     @Autowired private JdbcTemplate jdbc;
@@ -57,13 +67,22 @@ public class FamilyBackupService {
     private static final Set<String> WORKFLOW_TABLES=new HashSet<>(Arrays.asList("alert_event","alert_source_identity","alert_source_revision","alert_source_link","alert_evidence","alert_command","measurement_command","alert_notification"));
 
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public byte[] exportArchive() throws IOException {
+        return exportArchive(null);
+    }
+
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public byte[] exportArchive(Long selectedPatient) throws IOException {
         ArchiveStorage storage=archiveStorage();boolean modern=storage.modern;
         org.familyhealthcare.service.medicalrecord.MedicalRecordValidityProjection.Scope medical=medicalValidity.open();
         List<Long> pids=new ArrayList<>();
         for(Long patientId:scope.accessiblePatientIds(scope.requireUserId())) {
+            if(selectedPatient!=null&&!selectedPatient.equals(patientId))continue;
             try { scope.requirePatientAccess(patientId,null,false); pids.add(patientId); }
             catch(IllegalStateException denied) { /* A module-only/revoked grant cannot export the full family record. */ }
         }
+        // 单人导出仍沿用完整档案权限，不能在所选成员不可见时回退到全量导出。
+        if(selectedPatient!=null&&pids.isEmpty())throw new org.familyhealthcare.service.workflow.WorkflowException(
+                403,"ARCHIVE_PATIENT_UNAVAILABLE",text("Full record access is required.","导出需要完整档案读取权限。"));
         JSONObject root=new JSONObject();root.put("format","family-health-backup");root.put("version",1);root.put("createdAt",LocalDateTime.now().toString());
         JSONObject tables=new JSONObject();root.put("tables",tables);List<String>warnings=new ArrayList<>();root.put("warnings",warnings);
         root.put("includedTables",TABLES);
@@ -78,8 +97,9 @@ public class FamilyBackupService {
         Set<String>present=presentTables();
         long omittedAlerts=0;if(medical.ready()&&present.contains("alert_record"))for(int start=0;start<pids.size();start+=100){List<Long> batch=pids.subList(start,Math.min(start+100,pids.size()));omittedAlerts+=jdbc.queryForObject("SELECT COUNT(*) FROM alert_record n WHERE n.patient_id IN ("+String.join(",",Collections.nCopies(batch.size(),"?"))+") AND EXISTS ("+omittedMedicalAlert("n")+")",Long.class,batch.toArray());}
         if(omittedAlerts>0)warnings.add(text("Omitted "+omittedAlerts+" legacy indicator alerts whose managed source items are omitted. This is not a complete history backup.","另省略 "+omittedAlerts+" 条引用已省略纳管检查项的旧指标告警；本文件不是完整历史备份。"));
-        long omittedVisitCopies=0;List<Object> recordIds=new ArrayList<>();Set<Long> questionPatients=new LinkedHashSet<>();
+        long omittedVisitCopies=0,omittedConsultations=0;List<Object> recordIds=new ArrayList<>();Set<Long> questionPatients=new LinkedHashSet<>();
         for(String table:TABLES){if(!present.contains(table))continue;List<Map<String,Object>>rows;
+            if(table.equals("medical_record_attachment"))verifyAttachmentSize(recordIds);
             if(table.equals("medical_record_item")||table.equals("medical_record_attachment"))rows=selectIn(table,"record_id",recordIds,modern,medical,storage.visits);
             else rows=selectIn(table,table.equals("patient")?"id":"patient_id",new ArrayList<Object>(pids),modern,medical,storage.visits);
             if(table.equals("care_item"))rows.addAll(questionCopies(pids,questionPatients));
@@ -87,8 +107,10 @@ public class FamilyBackupService {
             for(Map<String,Object> row:rows){Map<String,Object> normalized=new LinkedHashMap<>();row.forEach((key,value)->normalized.put(key.toLowerCase(Locale.ROOT),value));row.clear();row.putAll(normalized);}
             if(table.equals("health_event")){int before=rows.size();rows.removeIf(r->"VISIT_RECORD".equals(r.get("source_type")));omittedVisitCopies+=before-rows.size();}
             if(table.equals("care_item")&&modern)omitTrackedOrders(rows);
-            if(table.equals("care_item"))rows.removeIf(r->"ACTIVITY".equals(r.get("kind"))||containsHouseholdLink(r.get("data_json"))||restrictedCarePayload(r.get("data_json")));
+            if(table.equals("health_event")){int before=rows.size();rows.removeIf(FamilyBackupService::consultationEvent);omittedConsultations+=before-rows.size();}
+            if(table.equals("care_item"))rows.removeIf(r->"ACTIVITY".equals(r.get("kind"))||excludedCareData(r.get("data_json")));
             for(Map<String,Object>r:rows){
+                if(table.equals("patient"))r.remove("active_name_guard");
                 JSONObject nativeTable=HOUSEHOLD_NATIVE.getJSONObject(table);
                 if(nativeTable!=null)r.keySet().removeIf(key->nativeTable.getJSONObject("columns").containsKey(key.toLowerCase(Locale.ROOT)));
                 if(table.equals("alert_record"))r.keySet().removeIf(key->WORKFLOW_ALERT_COLUMNS.contains(key.toLowerCase(Locale.ROOT)));
@@ -103,10 +125,57 @@ public class FamilyBackupService {
             }tables.put(table,rows);
         }
         if(omittedVisitCopies>0)warnings.add(text("Omitted "+omittedVisitCopies+" visit-summary event copies whose original VISIT_RECORD is not included. This is not a complete clinical-history backup.","已省略 "+omittedVisitCopies+" 条原就诊记录不在本包中的就诊摘要事件副本；本文件不是完整临床历史备份。"));
+        if(omittedConsultations>0)warnings.add(consultationWarning(omittedConsultations));
         clearOmittedAppointmentLinks(tables);
-        ByteArrayOutputStream out=new ByteArrayOutputStream();try(ZipOutputStream zip=new ZipOutputStream(out)){zip.putNextEntry(new ZipEntry("family-health.json"));zip.write(root.toJSONString().getBytes(StandardCharsets.UTF_8));zip.closeEntry();}for(Long patient:questionPatients)finishQuestionCopy(scope.requireUserId(),patient);
+        byte[] archive=zipArchive(root);
+        for(Long patient:questionPatients)finishQuestionCopy(scope.requireUserId(),patient);
         for(Long patient:pids)scope.requirePatientAccess(patient,null,false);
+        return archive;
+    }
+
+    // 先累计附件字节数，避免把已知超限的全部附件内容读入内存。
+    private void verifyAttachmentSize(List<Object> recordIds) {
+        long total=0;
+        for(int start=0;start<recordIds.size();start+=100) {
+            List<Object> batch=recordIds.subList(start,Math.min(start+100,recordIds.size()));
+            total+=jdbc.queryForObject("SELECT COALESCE(SUM(OCTET_LENGTH(file_content)),0) FROM medical_record_attachment WHERE record_id IN ("
+                    +String.join(",",Collections.nCopies(batch.size(),"?"))+")",Long.class,batch.toArray());
+            requireArchiveSize(total,false);
+        }
+    }
+
+    static byte[] zipArchive(JSONObject root) throws IOException {
+        byte[] json=JSON.toJSONBytes(root);
+        requireArchiveSize(json.length,false);
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        try(ZipOutputStream zip=new ZipOutputStream(out)){
+            zip.putNextEntry(new ZipEntry("family-health.json"));
+            zip.write(json);
+            zip.closeEntry();
+        }
+        requireArchiveSize(out.size(),true);
         return out.toByteArray();
+    }
+
+    private static boolean consultationEvent(Map<?,?> row) {
+        return "CONSULTATION".equalsIgnoreCase(String.valueOf(row.get("source_type")).trim())
+                || "CONSULTATION".equalsIgnoreCase(String.valueOf(row.get("event_type")).trim());
+    }
+
+    private static String consultationWarning(long count) {
+        return text("Excluded remote consultation summaries from the timeline: "+count+".",
+                "已排除时间线中的远程问诊摘要，共 "+count+" 条。");
+    }
+
+    private static void omitArchivedConsultations(JSONObject root) {
+        JSONArray events=root.getJSONObject("tables").getJSONArray("health_event");
+        if(events==null)return;
+        int before=events.size();
+        events.removeIf(row->row instanceof Map && consultationEvent((Map<?,?>)row));
+        if(before==events.size())return;
+        List<Object> warnings=currentWarnings(root);
+        warnings.add(consultationWarning(before-events.size()));
+        root.put("warnings",warnings);
     }
     /** 只清掉本归档未保留的同患者预约引用；普通说明文字与独立旧预约原样保存。 */
     private static void clearOmittedAppointmentLinks(JSONObject tables) {
@@ -168,9 +237,23 @@ public class FamilyBackupService {
     private static String trackedMedicine(String alias) {
         return alias+".workflow_version<>0 OR "+alias+".execution_id IS NOT NULL OR EXISTS(SELECT 1 FROM medication_stock hs WHERE hs.medication_id="+alias+".id AND hs.patient_id="+alias+".patient_id AND (hs.workflow_version<>0 OR hs.current_work_id IS NOT NULL)) OR EXISTS(SELECT 1 FROM medication_intake hi WHERE hi.medication_id="+alias+".id AND hi.patient_id="+alias+".patient_id AND (hi.workflow_version<>0 OR hi.execution_id IS NOT NULL OR hi.reconciliation_id IS NOT NULL))";
     }
+    // 只有约定的结构化列需要反序列化，备注和说明中的括号是普通文字。
+    private static Object careData(Object raw) {
+        if(raw instanceof java.sql.Clob)try{
+            java.sql.Clob clob=(java.sql.Clob)raw;
+            raw=clob.getSubString(1,(int)clob.length());
+        }catch(java.sql.SQLException unreadable){
+            throw new IllegalArgumentException(text("Care details could not be read.","暂时无法读取照护详情。"),unreadable);
+        }
+        return raw instanceof String ? JSON.parseObject((String)raw) : raw;
+    }
+    static boolean excludedCareData(Object raw) {
+        Object data=careData(raw);
+        return containsHouseholdLink(data)||containsMedicalTracking(data)||restrictedCarePayload(data);
+    }
     private static boolean restrictedCarePayload(Object value) {
         if(value==null)return false;
-        Object parsed=value;if(value instanceof String){String text=((String)value).trim();if(!text.startsWith("{")&&!text.startsWith("["))return false;parsed=JSON.parse(text);}
+        Object parsed=value;
         if(parsed instanceof Map)for(Map.Entry<?,?> e:((Map<?,?>)parsed).entrySet()) {
             String key=String.valueOf(e.getKey()).toLowerCase(Locale.ROOT);
             if(key.contains("psychological")||key.contains("minor")||key.contains("restricted")||key.contains("private"))return true;
@@ -183,7 +266,6 @@ public class FamilyBackupService {
         if(value==null)return false;
         if(value instanceof java.sql.Clob)try{java.sql.Clob c=(java.sql.Clob)value;value=c.getSubString(1,(int)c.length());}catch(java.sql.SQLException unreadable){throw new IllegalArgumentException(text("Archive workflow links could not be verified.","归档关联暂不可核实。"),unreadable);}
         Object parsed=value;
-        if(value instanceof String){String text=((String)value).trim();if(!text.startsWith("{")&&!text.startsWith("["))return false;parsed=JSON.parse(text);}
         if(parsed instanceof Map)for(Map.Entry<?,?> e:((Map<?,?>)parsed).entrySet()) {
             String key=String.valueOf(e.getKey()).replace("_","").toLowerCase(Locale.ROOT);
             if(key.startsWith("visitfollowup")||key.startsWith("visitdisposition")||Arrays.asList("visitstateid","originappointmentstateid","currentfacteventid","currentdecisioneventid","dispositionrevision","boundafteractioneventid","originboundversion","originboundfingerprint","successorboundversion","successorboundfingerprint","reminderdeliverylogid","attendanceorigin","actualtimekind","sourcefingerprint").contains(key))return true;
@@ -198,7 +280,6 @@ public class FamilyBackupService {
     private static String omittedMedicalAlert(String alias){return "SELECT 1 FROM medical_record_item mi JOIN medical_record mr ON mr.id=mi.record_id JOIN medical_record_correction_state ms ON ms.record_id=mr.id WHERE "+alias+".alert_type='INDICATOR' AND "+alias+".source_type='MEDICAL_RECORD_ITEM' AND mi.id="+alias+".source_id AND mr.patient_id="+alias+".patient_id AND ms.patient_id=mr.patient_id";}
 
     private static boolean containsMedicalTracking(Object value) {
-        if(value instanceof String){String raw=((String)value).trim();if(raw.startsWith("{")||raw.startsWith("["))value=JSON.parse(raw);}
         if(value instanceof Map)for(Map.Entry<?,?> entry:((Map<?,?>)value).entrySet()) {
             String key=String.valueOf(entry.getKey()).replace("_","").toLowerCase(Locale.ROOT);
             if(Arrays.asList("managed","validity","correctionstate","correctionhistory","referenceversion","referencekind","referenceid","sourceitemid","boundat","historysequence","currenthistorysequence","baselinecontentversion","currentcontentversion","contentdigest","snapshothash","payloadhash","snapshotjson","commandkey","medicalrecordcorrectionstate","medicalrecordcorrectionhistory","medicalrecordcommand","medicalrecordreferenceversion").contains(key))return true;
@@ -208,11 +289,15 @@ public class FamilyBackupService {
     }
 
     public JSONObject readArchive(byte[] bytes) throws IOException {
+        requireArchiveSize(bytes.length,true);
         try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes))){ZipEntry entry;while((entry=zip.getNextEntry())!=null){if(!"family-health.json".equals(entry.getName()))continue;
-            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[]buffer=new byte[8192];int n;while((n=zip.read(buffer))!=-1){if(out.size()+n>200*1024*1024)throw new IllegalArgumentException("decompressafter  backupcopyexceed200MB, Please by Family Membersplitbackupcopy");out.write(buffer,0,n);}
+            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[]buffer=new byte[8192];int n;while((n=zip.read(buffer))!=-1){requireArchiveSize((long)out.size()+n,false);out.write(buffer,0,n);}
             JSONObject root=JSON.parseObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
             if(!"family-health-backup".equals(root.getString("format"))||root.getIntValue("version")!=1||root.getJSONObject("tables")==null)throw new IllegalArgumentException("backupcopyformat or versionthis not receivesupport");
-            if(root.getJSONObject("tables").getJSONArray("patient")==null)throw new IllegalArgumentException("backupcopymissingFamily Memberrecord");validateWorkflowOmissions(root.getJSONObject("tables"));validateArchiveRelationships(root.getJSONObject("tables"));return root;
+            if(root.getJSONObject("tables").getJSONArray("patient")==null)throw new IllegalArgumentException("backupcopymissingFamily Memberrecord");
+            // 旧包可能带入问诊摘要。预览和恢复共同过滤，展示的记录数与实际写入保持一致。
+            omitArchivedConsultations(root);
+            validateWorkflowOmissions(root.getJSONObject("tables"));validateArchiveRelationships(root.getJSONObject("tables"));return root;
         }}throw new IllegalArgumentException("not Yeshas valid familyhealthbackupcopyfile");
     }
     /** A version-1 archive cannot reconstruct workflow aggregates, history or command identities. */
@@ -224,6 +309,11 @@ public class FamilyBackupService {
             for(Object item:rows) {
                 if(!(item instanceof JSONObject))throw new IllegalArgumentException("Invalid archive row.");
                 JSONObject row=(JSONObject)item;
+                if("care_item".equals(table)){
+                    Object data=careData(row.get("data_json"));
+                    if(containsMedicalTracking(data)||containsHouseholdLink(data))throw new IllegalArgumentException(
+                            text("This archive cannot restore workflow links.","此归档不能恢复工作流关联。"));
+                }
                 for(String key:row.keySet())if(!key.matches("[a-z][a-z0-9_]*"))throw new IllegalArgumentException("Archive column names must use their original canonical spelling.");
                 if("health_event".equals(table)&&"VISIT_RECORD".equals(row.get("source_type")))throw new IllegalArgumentException(text("This archive cannot restore the unsupported VISIT_RECORD summary reference without its original visit. The archive is unchanged; no records were written.","本归档不支持缺少原就诊记录的 VISIT_RECORD 摘要引用。原包未改动，未写入任何记录。"));
                 if("medication_stock".equals(table)&&containsStockPolicy(row))throw new IllegalArgumentException("Stock notification policy metadata cannot be imported from an archive.");
@@ -263,6 +353,8 @@ public class FamilyBackupService {
         for(String table:TABLES)if(tables.getJSONArray(table)!=null&&!tables.getJSONArray(table).isEmpty()&&!present.contains(table))throw new IllegalArgumentException("datadatabasemissingtable "+table+", Please first increaseleveldatadatabaseafter restore");
         boolean hasStock=tables.getJSONArray("medication_stock")!=null&&!tables.getJSONArray("medication_stock").isEmpty();
         if(hasStock){stockNotificationPolicies.requireRestoreTransaction(jdbc);stockNotificationSchema.requireReady(jdbc);}
+        // 同一账号的还原串行分配副本名，避免两个恢复请求同时选中同一个名字。
+        jdbc.queryForObject("SELECT id FROM sys_user WHERE id=? FOR UPDATE",Long.class,uid);
         Map<String,Map<String,Long>>ids=new HashMap<>();Map<String,Integer>counts=new LinkedHashMap<>();
         for(String table:TABLES){JSONArray rows=tables.getJSONArray(table);if(rows==null)continue;Map<String,Long>mapping=new HashMap<>();ids.put(table,mapping);int count=0;
             for(Object obj:rows){JSONObject raw=(JSONObject)obj;Map<String,Object>row=new LinkedHashMap<>(raw);Object oldId=row.remove("id");
@@ -279,7 +371,12 @@ public class FamilyBackupService {
                     row.put("actor_id",uid);
                     row.put("actor_name",text("Imported history; original actor unverified","导入历史；原操作人未核验"));
                 }
-                if(table.equals("patient")){row.put("user_id",uid);row.put("name",String.valueOf(row.get("name"))+text(" (restored copy)","（恢复副本）"));row.put("deleted",0);}
+                if(table.equals("patient")){
+                    row.remove("active_name_guard");
+                    row.put("user_id",uid);
+                    row.put("name",availableCopyName(uid,raw.getString("name")));
+                    row.put("deleted",0);
+                }
                 // 恢复的是历史副本，先关提醒和自动分析、取消待处理服药任务并停止有效处方，避免旧安排再次触发。
                 if(table.equals("medication_reminder")){row.put("enabled",0);if(row.containsKey("last_trigger_at"))row.put("last_trigger_at",null);}
                 if(table.equals("alert_rule"))row.put("enabled",0);
@@ -327,6 +424,20 @@ public class FamilyBackupService {
         }
         Map<String,Object>out=new LinkedHashMap<>();out.put("counts",counts);out.put("patientIds",ids.getOrDefault("patient",Collections.emptyMap()).values());out.put("warnings",currentWarnings(root));out.put("stockNotificationMessage",stockNotificationWarning());out.put("message",text("Managed medical records and their dependent alert history are not restored by this limited archive. Appointment attendance facts, visit records, professional authorship, dispositions and successor history are not restored; old appointments remain independent unverified historical records. Restored as independent unverified copies; collaborative medication, stock, family, emergency and measurement follow-up history was omitted. Raw readings require explicit adoption for a follow-up. Medication reminders and automated analysis are disabled; verify care plans, configure notification channels and invite caregivers again before enabling them.", "本限定归档不恢复纳管病历及其依赖告警历史。预约到诊事实、就诊记录、专业归属、诊后决定与后继历史均未恢复；旧预约仅为未经核验的独立历史记录。已恢复为未经核验的独立副本，不包含协作用药、库存、家庭交接、紧急响应及测量随访历史；原始测量需明确纳入随访。用药提醒与自动分析均已关闭；请核对照护计划、重新配置通知渠道并邀请照护成员后再启用。"));return out;
     }
+    // 按库内排序规则检查重名，保留完整后缀，截断时不拆开补充平面字符。
+    String availableCopyName(long uid,String original){
+        if(original==null||original.trim().isEmpty())throw new IllegalArgumentException(text("A family member name is missing.","归档缺少家庭成员姓名。"));
+        int length=original.codePointCount(0,original.length());
+        for(int sequence=1;;sequence++){
+            String number=sequence==1?"":" "+sequence;
+            String suffix=text(" (restored copy"+number+")","（恢复副本"+number+"）");
+            int end=original.offsetByCodePoints(0,Math.min(length,50-suffix.length()));
+            String candidate=original.substring(0,end)+suffix;
+            Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM patient WHERE user_id=? AND name=? AND COALESCE(deleted,0)=0",Integer.class,uid,candidate);
+            if(Integer.valueOf(0).equals(count))return candidate;
+        }
+    }
+
     /** Validate every supported relationship before inserting; identity remapping must not hide another patient's source. */
     private void validateArchiveRelationships(JSONObject tables) {
         Map<String,Map<String,JSONObject>> indexed=new LinkedHashMap<>();

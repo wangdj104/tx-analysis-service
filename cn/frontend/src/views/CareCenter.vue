@@ -1,7 +1,7 @@
 <template>
   <section class="care-center" aria-labelledby="care-heading" v-loading="loading && tab!=='questions' && tab!=='goals' && tab!=='appointments'">
-    <WorkspacePageHeader title-id="care-heading" eyebrow="家庭照护" description="从记录健康到家人协作，让每一步照护清楚有序。">
-      <template #title>{{ mode === 'PATIENT' ? '照顾好今天的自己' : '携手照护家人' }}</template>
+    <WorkspacePageHeader title-id="care-heading">
+      <template #title>{{ mode === 'PATIENT' ? '我的照护' : '家人照护' }}</template>
       <p class="care-context"><span>当前档案</span><strong>{{ selectedPatientName || (patientId ? '当前患者档案' : '请在顶部选择患者') }}</strong><span v-if="patientId" class="care-record-id">编号 {{ patientId }}</span></p>
       <template #actions>
 <div class="care-controls">
@@ -27,10 +27,37 @@
       </button>
     </section>
     <el-alert v-if="!patientId" title="请选择家庭成员，或使用邀请码加入共享照护。" :closable="false" type="info"/>
+    <label class="section-picker">
+      <span>切换功能</span>
+      <select :value="tab" @change="pickSection">
+        <optgroup label="今天与就诊">
+          <option value="today" :disabled="!patientId">今日</option>
+          <option value="appointments" :disabled="!patientId">预约</option>
+          <option value="symptoms" :disabled="!patientId || !legacyAvailable">症状</option>
+          <option value="questions" :disabled="!patientId">{{ questionText('title') }}</option>
+        </optgroup>
+        <optgroup label="用药管理">
+          <option value="orders" :disabled="!patientId || !legacyAvailable">用药医嘱</option>
+          <option value="stock" :disabled="!patientId">药品库存</option>
+        </optgroup>
+        <optgroup label="照护协作">
+          <option value="goals">共同照护目标</option>
+          <option value="assistance">家庭交接与陪诊</option>
+          <option value="family" :disabled="!patientId || !legacyAvailable">家庭协作</option>
+        </optgroup>
+        <optgroup label="档案管理">
+          <option value="settings" :disabled="!patientId || !legacyAvailable">照护设置</option>
+          <option value="backup">备份与恢复</option>
+        </optgroup>
+      </select>
+    </label>
     <el-tabs v-model="tab" class="care-tabs" :before-leave="beforeCareTabLeave">
       <el-tab-pane label="今日" name="today" :disabled="!patientId">
         <template v-if="!typedNarrowMode">
-        <div class="daily-care-intro"><div><p class="daily-care-eyebrow">照护清单</p><h2>今天与近期安排</h2></div><p>记录今日用药，查看未来 7 天的预约与待办。</p></div>
+        <div v-if="legacyAvailable" class="daily-care-intro" aria-live="polite">
+          <h2>今日用药与近期安排</h2>
+          <p>用药待办 {{ pendingMedicationCount }} 项 · 未来 7 天及逾期待办 {{ dueTasks.length }} 项</p>
+        </div>
         <section v-if="legacyAvailable||measurementFlow.state.capabilities?.canAdopt" class="quick-actions" aria-label="记录健康"><el-button class="quick-actions__primary" type="primary" @click="openQuick"><span>记录健康<small>血压 / 血糖</small></span></el-button><el-button v-if="legacyAvailable" @click="open('SYMPTOM')">记录症状</el-button><el-button v-if="legacyAvailable" @click="open('QUESTION')">添加就诊问题</el-button><el-button v-if="legacyAvailable&&mode==='FAMILY'" @click="open('HANDOVER')">添加家庭交接</el-button></section>
         <MeasurementWorkflowStatus v-if="!quickVisible" :flow="measurementFlow" source-type="BP_SELF_MONITOR" @saved="quickReplaySaved" /><SourceMeasurementPanel v-if="measurementFlow.state.source||measurementFlow.state.receipt||measurementFlow.state.sourceReadPhase!=='idle'" :flow="measurementFlow" @changed="reload" />
         <p v-if="legacyError" data-testid="legacy-care-restricted" role="status">{{legacyError}}</p>
@@ -92,7 +119,7 @@
       <el-tab-pane label="照护设置" name="settings" :disabled="!patientId || !legacyAvailable">
         <el-form label-position="top" style="max-width:650px"><h2>{{context.patient?.name}}的照护设置</h2><el-form-item label="逾期任务通知照护者"><el-select v-model="profile.escalationUserId" clearable placeholder="不发送额外跟进通知"><el-option v-for="m in context.members||[]" :key="m.userId" :value="m.userId" :label="m.name"/></el-select></el-form-item><el-form-item label="逾期多少分钟后通知照护者"><el-input-number v-model="profile.escalationMinutes" :min="15" :step="15"/></el-form-item><el-button type="primary" :loading="busy" @click="saveProfile">保存设置</el-button><el-button @click="$router.push('/settings/notifications')">通知渠道</el-button></el-form>
       </el-tab-pane>
-      <el-tab-pane label="备份与恢复" name="backup"><FamilyBackupPanel v-if="!typedNarrowMode" @restored="reload"/></el-tab-pane>
+      <el-tab-pane label="备份与恢复" name="backup"><FamilyBackupPanel v-if="!typedNarrowMode" :patient-id="patientId" :patient-name="selectedPatientName" @restored="reload"/></el-tab-pane>
     </el-tabs>
     <p v-if="patientId"><router-link class="medication-typed-link" :to="`/medication?patientId=${patientId}`">{{medicationText('intakeTitle')}}</router-link></p>
 
@@ -311,6 +338,13 @@ hostReady=true;
 onMounted(()=>{window.addEventListener('storage',measurementAuthStorage);window.addEventListener('auth-session-cleared',clearLegacy);window.addEventListener('auth-session-changed',clearLegacy);reload();timer=setInterval(()=>{if(!busy.value&&!entryVisible.value&&!stockVisible.value&&!quickVisible.value&&!intakeVisible.value&&tab.value==='today')reload()},60000)})
 onUnmounted(()=>{window.removeEventListener('storage',measurementAuthStorage);window.removeEventListener('auth-session-cleared',clearLegacy);window.removeEventListener('auth-session-changed',clearLegacy);disposed=true;generation++;patientEpoch++;historyRequest++;inviteRequest++;invalidateEditor('quick');invalidateEditor('stock');clearInterval(timer)})
 async function perform(operation){if(busy.value)return;busy.value=true;try{await operation();ElMessage.success('保存成功。');await reload()}finally{busy.value=false}}
+async function pickSection(event) {
+  const picker = event.target
+  const next = picker.value
+  // 先显示当前栏目，待确认离开和路由更新成功后再跟随 tab 切换。
+  picker.value = tab.value
+  selectCareTab(next)
+}
 function beforeCareTabLeave(next, previous){if(stockNotificationPanel.value?.protectNavigation()===false)return false;if(appointmentPanel.value?.protectNavigation()===false)return false;if(previous==='assistance'&&assistancePanel.value?.protectNavigation()===false)return false;if(previous==='goals'&&goalPanel.value?.protectNavigation()===false)return false;return previous!=='questions'||questionPanel.value?.protectNavigation()!==false}
 function selectCareTab(next){if(beforeCareTabLeave(next,tab.value))tab.value=next}
 // 只从旧接口当前可见、已保存的普通行进入；不借 B 写权限新增来源目录。
@@ -563,7 +597,12 @@ const daysText=s=>String(s||'').split(',').map(x=>['','周一','周二','周三'
   .care-tabs :deep(.el-tabs__content) { padding-top: 14px; }
   .quick-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 16px; }
   .quick-actions :deep(.el-button) { min-width: 0; width: 100%; min-height: 48px; }
-  .quick-actions__primary { grid-column: 1 / -1; }
+  .quick-actions__primary:only-child { grid-column: 1 / -1; }
+  .care-center .daily-care-intro { margin: 0 0 10px; display: block; }
+  .daily-care-intro h2 { font-size: 18px; }
+  .care-center .daily-care-intro p { margin-top: 4px; font-size: 14px; }
+  .care-center .care-controls { gap: 6px; }
+  .care-center .care-tabs :deep(.el-tabs__content) { padding-top: 0; }
   .care-card { padding: 14px; }
   .care-card h2 { font-size: 17px; }
   .section-head { align-items: flex-start; flex-direction: column; }

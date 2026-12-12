@@ -13,6 +13,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.familyhealthcare.service.AiReviewConflictException.class)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CONFLICT)
+    public Result<String> reviewConflict(org.familyhealthcare.service.AiReviewConflictException e) {
+        return Result.error(409, e.getMessage());
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public Result<String> handleState(IllegalStateException e) {
         if (clientDisconnected(e)) return null;

@@ -84,3 +84,5 @@ scripts/*.class
 # Local synthetic acceptance runs and temporary tools
 .tmp/
 frontend/node-cache/
+
+deploy/sql/init-all.sql

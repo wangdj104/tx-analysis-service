@@ -104,7 +104,7 @@ import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch, provi
 import { useRoute, useRouter } from 'vue-router';
 import { Search, ArrowRight, Menu, Close, Guide, ChatDotRound } from '@element-plus/icons-vue';
 import WorkspaceNav from '@/components/WorkspaceNav.vue';
-import { groupWorkspaceNavigation } from '@/utils/workspaceGroups';
+import { groupWorkspaceNavigation, careNavigationGroups } from '@/utils/workspaceGroups';
 import { observeWorkspaceHeader } from '@/utils/workspaceHeader';
 import AppearanceSelector from '@/components/AppearanceSelector.vue';
 import PatientSwitcher from '@/components/PatientSwitcher.vue';
@@ -312,7 +312,7 @@ const accountName = computed(() => userInfo.value.realName || userInfo.value.use
 const todayLabel = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
 const navigationGroups = computed(() => {
   const { daily, records, management } = groupWorkspaceNavigation(navItems.value, systemMenu.value);
-  return [{ label: 'Everyday Health', items: daily }, { label: 'Records & Analytics', items: records }, { label: 'Administration', items: management }].filter(group => group.items.length);
+  return careNavigationGroups({ daily, records, management }, ['Today', 'Health records', 'Medication', 'Care services', 'My family', 'Administration']);
 });
 const allNavigation = computed(() => navigationGroups.value.flatMap(group => group.items));
 const activeModule = computed(() => {

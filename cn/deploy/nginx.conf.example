@@ -7,11 +7,12 @@ server {
     index index.html;
 
     # Phone photos often exceed 5 MB; Nginx's 1 MB default would return 413 for report uploads.
-    client_max_body_size 100m;
+    client_max_body_size 101m; # 100 MiB 文件及 multipart 边界
 
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+    # 将 cn/frontend/dist 的内容放入站点根目录下的 cn/ 子目录。
+    location = / { return 302 /cn/; }
+    location /cn/ { try_files $uri $uri/ /cn/index.html; }
+    location / { return 404; }
 
     location /api/ {
         proxy_pass http://127.0.0.1:8082;

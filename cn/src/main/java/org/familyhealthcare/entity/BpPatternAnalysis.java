@@ -1,6 +1,8 @@
 package org.familyhealthcare.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -55,13 +57,16 @@ public class BpPatternAnalysis {
     @ApiModelProperty("Systolic standard deviation")
     private BigDecimal stdDeviation;
 
-    @ApiModelProperty("Orthostatic hypotension count")
+    @ApiModelProperty("Unavailable without paired postural readings")
+    @TableField(insertStrategy = FieldStrategy.IGNORED)
     private Integer orthostaticCount;
 
     @ApiModelProperty("Low blood pressure count")
+    @TableField(insertStrategy = FieldStrategy.IGNORED)
     private Integer lowBpCount;
 
     @ApiModelProperty("High blood pressure count")
+    @TableField(insertStrategy = FieldStrategy.IGNORED)
     private Integer highBpCount;
 
     @ApiModelProperty("Average ultrafiltration volume(kg)")

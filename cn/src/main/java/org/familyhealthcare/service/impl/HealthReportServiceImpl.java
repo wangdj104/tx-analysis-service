@@ -223,16 +223,18 @@ public class HealthReportServiceImpl implements HealthReportService {
         if ((isSummaryReport || "bp".equals(reportType)) && !bpList.isEmpty()) {
             sb.append("<div class='report-card'>");
             sb.append("<h2>").append(svgIcon("bp")).append(text(" Blood Pressure Pattern Analysis</h2>", " 血压模式分析</h2>"));
-            sb.append(text("<table><tr><th>Date</th><th>Period</th><th>Average blood pressure</th><th>standard deviation</th><th>Abnormal readings</th><th>Status</th></tr>", "<table><tr><th>日期</th><th>周次</th><th>平均血压</th><th>标准差</th><th>异常读数</th><th>状态</th></tr>"));
+            sb.append(text("<table><tr><th>Date</th><th>Period</th><th>Average blood pressure</th><th>standard deviation</th><th>Abnormal readings</th><th>Status</th></tr>", "<table><tr><th>日期</th><th>统计周期</th><th>平均血压</th><th>标准差</th><th>异常读数</th><th>状态</th></tr>"));
             for (BpPatternAnalysis item : bpList) {
                 sb.append("<tr><td>").append(nvl(item.getAnalysisDate())).append("</td>");
                 sb.append("<td>").append(nvl(item.getTimeValue())).append("</td>");
                 sb.append("<td>").append(nvl(item.getAvgSystolic())).append("/").append(nvl(item.getAvgDiastolic())).append("</td>");
                 sb.append("<td>").append(nvl(item.getStdDeviation())).append("</td>");
-                int abnormal = (item.getLowBpCount() != null ? item.getLowBpCount() : 0) +
-                        (item.getHighBpCount() != null ? item.getHighBpCount() : 0) +
-                        (item.getOrthostaticCount() != null ? item.getOrthostaticCount() : 0);
-                sb.append("<td>").append(abnormal).append(text(" times", " 次")).append(badgeForAbnormal(abnormal)).append("</td>");
+                if (item.getLowBpCount() == null || item.getHighBpCount() == null) {
+                    sb.append("<td>-</td>");
+                } else {
+                    int abnormal = item.getLowBpCount() + item.getHighBpCount();
+                    sb.append("<td>").append(abnormal).append(text(" times", " 次")).append(badgeForAbnormal(abnormal)).append("</td>");
+                }
                 sb.append("<td>").append(nvl(item.getAnalysisSummary())).append("</td></tr>");
             }
             sb.append("</table></div>");

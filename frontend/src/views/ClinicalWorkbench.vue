@@ -44,7 +44,7 @@
                   <p v-if="item.reviewChannel === 'LEGACY' && reviewPresentation(item).mode === 'UNAVAILABLE'">Review information is unavailable. You can view the source; legacy submission remains disabled unless a fresh preview establishes eligibility.</p>
                 </section></div>
                 <div v-if="item.type === 'REVIEW'" class="button-cluster"><template v-if="reviewPresentation(item).legacyEntry"><el-button type="success" plain @click="reviewRecord(item, true)">Verify</el-button><el-button type="danger" plain @click="reviewRecord(item, false)">Reject</el-button></template><el-button v-else plain @click="reviewRecord(item)">View source</el-button></div>
-                <div v-else-if="item.type === 'AI_DRAFT'" class="button-cluster"><el-button type="success" plain @click="reviewDraft(item, true, false)">Approve</el-button><el-button type="primary" plain @click="reviewDraft(item, true, true)">Approve & notify</el-button><el-button type="danger" plain @click="reviewDraft(item, false, false)">Reject</el-button></div>
+                <el-button v-else-if="item.type === 'AI_DRAFT'" type="primary" plain :disabled="!safeId(item.sourceId)" @click="reviewDraft(item)">Review draft</el-button>
                 <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId)" plain @click="openQualitySource(item)">Review source</el-button>
               </article>
             </div>
@@ -136,12 +136,15 @@
         </el-tabs>
       </section>
     </template>
+    <AiAnalysisReviewDialog v-if="draftTarget" :key="draftTarget.sourceId" :item="draftTarget" personal
+      @closed="draftTarget = null" @reviewed="draftReviewed" />
     <MedicalRecordReviewDialog v-if="medicalReviewTarget" :key="medicalReviewEpoch" :record-id="medicalReviewTarget.recordId" :patient-id="medicalReviewTarget.patientId" @closed="medicalReviewClosed" @reviewed="medicalReviewCompleted" />
   </main>
 </template>
 
 <script setup>
 import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
+import AiAnalysisReviewDialog from '@/components/care-plan/AiAnalysisReviewDialog.vue'
 import MedicalRecordReviewDialog from '@/components/MedicalRecordReviewDialog.vue'
 import OriginalImportFacts from '@/components/OriginalImportFacts.vue'
 import { originalFactsText as importFactsText, importProblemText } from '@/utils/originalImportFacts'
@@ -153,7 +156,7 @@ import { captureAuthSession, isAuthSessionCurrent, readPermissionCache, AUTH_STO
 import { medicalReviewPresentation } from '@/utils/medicalReviewQualification'
 import { platformBranding } from '@/utils/platformBranding'
 import AutomationRunStatus from '@/components/AutomationRunStatus.vue'
-import { getClinicalWorkbenchOverview, getDialysisQuality, reviewAnalysisDraft, generateDialysisSchedule, previewClinicalImport, commitClinicalImport } from '@/api/clinicalWorkbench'
+import { getClinicalWorkbenchOverview, getDialysisQuality, generateDialysisSchedule, previewClinicalImport, commitClinicalImport } from '@/api/clinicalWorkbench'
 
 const router = useRouter(), route = useRoute()
 const { currentPatientId: patientId, currentPatientName } = useCurrentPatient()
@@ -169,6 +172,7 @@ const importWarnings = computed(() => {
 })
 watch(importPreview, preview => { expandedImportIndex.value = preview?.items?.length ? 0 : null }, { flush: 'sync' })
 let importAttempt = null, importDisposed = false
+const draftTarget = ref(null)
 const medicalReviewTarget = ref(null), medicalReviewEpoch = ref(0), medicalReviewClosed = ref(null), medicalReviewCompleted = ref(null)
 const submitting = ref(false)
 let loadEpoch = 0, importEpoch = 0, scheduleEpoch = 0
@@ -195,13 +199,14 @@ const permissionKey = () => JSON.stringify(readPermissionCache())
 const menuKey = () => JSON.stringify(permissionMenus.value)
 const captureOverviewOwner = () => ({ auth: captureAuthSession(), actorId: localStorage.getItem('userId'), permission: permissionKey(), menus: menuKey(), patientId: patientId.value, days: dialysisDays.value, route: route.fullPath })
 const ownsOverview = owner => !overviewDisposed && !!owner && isAuthSessionCurrent(owner.auth) && owner.actorId === localStorage.getItem('userId') && owner.permission === permissionKey() && owner.menus === menuKey() && owner.patientId === patientId.value && owner.days === dialysisDays.value && owner.route === route.fullPath
-function retireMedicalReview() { medicalReviewEpoch.value++; medicalReviewTarget.value=null; medicalReviewClosed.value=null; medicalReviewCompleted.value=null }
+function retireMedicalReview() { draftTarget.value=null; medicalReviewEpoch.value++; medicalReviewTarget.value=null; medicalReviewClosed.value=null; medicalReviewCompleted.value=null }
 function retireOverview() { overviewAcknowledged.value=null; loadEpoch++; overviewOwner=null; overview.value={}; overviewState.value='idle'; loading.value=false; retireMedicalReview() }
 function currentOverview() { if(!ownsOverview(overviewOwner)){retireOverview();return false}return overviewState.value==='ready' }
 function validOverview(data, dialysis) {
   return objectRow(data) && objectRow(data.attention) && validRows(data.attention.items) && data.attention.items.every(row=>typeof row.type==='string') && objectRow(data.dataQuality) && validRows(data.dataQuality.issues) && data.dataQuality.issues.every(row=>typeof row.type==='string') && objectRow(data.medicationSafety) && validRows(data.medicationSafety.findings) && validRows(data.medicationSafety.medications) && objectRow(data.emergencyCard) && validRows(data.emergencyCard.medications) && validRows(data.emergencyCard.unresolvedAlerts) && objectRow(dialysis) && validRows(dialysis.sessions) && validRows(dialysis.flags)
 }
 async function load(){
+  draftTarget.value=null
   if(overviewDisposed)return
   retireOverview()
   const epoch=loadEpoch, owner=captureOverviewOwner()
@@ -273,11 +278,19 @@ function reviewRecord(item){
 }
 async function reviewedMedicalRecord(){ if(!medicalReviewTarget.value || !currentOverview())return; retireMedicalReview(); await load() }
 watch(patientId, () => { medicalReviewTarget.value = null }, { flush: 'sync' })
-async function reviewDraft(item,approved,notify){
-  const readOwner=overviewOwner
-  const verb=approved?(notify?'approve and send the reviewed text':'approve this draft'):'reject this draft'
-  await ElMessageBox.confirm(`Confirm you want to ${verb}.`, 'AI analysis review', {type:notify?'warning':'info'})
-  await reviewAnalysisDraft(item.sourceId,approved,notify); if(readOwner!==overviewOwner || !ownsOverview(readOwner))return; ElMessage.success(approved?'Draft approved.':'Draft rejected.'); await load()
+function reviewDraft(item) {
+  if (!currentOverview() || !safeId(item.sourceId) || !overview.value.dataQuality?.issues?.includes(item)) return
+  draftTarget.value = {
+    sourceType: 'AI_ANALYSIS', sourceId: item.sourceId, patientId: patientId.value,
+    patientName: overview.value.emergencyCard?.patient?.name || currentPatientName.value
+  }
+}
+async function draftReviewed(id, delivered) {
+  if (!currentOverview() || Number(draftTarget.value?.sourceId) !== id) return
+  draftTarget.value = null
+  if (delivered === false) ElMessage.warning('Review saved. Delivery was not fully confirmed. Check the channels before taking further action.')
+  else ElMessage.success('Review saved.')
+  await load()
 }
 function scheduleBody(confirmed=false){ return {patientId:patientId.value,weekdays:schedule.weekdays.join(','),time:schedule.time||null,from:schedule.from,to:schedule.to,confirmed} }
 async function previewSchedule(){

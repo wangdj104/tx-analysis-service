@@ -1,20 +1,20 @@
 /* Presentation-only palettes. Platform background remains the saved brand value. */
 :root {
   color-scheme: light;
-  --health-page: #f7f8f2;
+  --health-page: #f5f8f7;
   --health-surface: #ffffff;
   --health-nav: #ffffff;
-  --health-soft: #f2f6ea;
-  --health-hover: #edf2e5;
-  --health-selected: #e9f0df;
-  --ink: #2d412b;
-  --muted: #5f7055;
-  --green: #486d42;
-  --line: #dfe6d8;
-  --control-border: #809172;
+  --health-soft: #eef6f2;
+  --health-hover: #e7f2ed;
+  --health-selected: #e3f1eb;
+  --ink: #20332d;
+  --muted: #60736c;
+  --green: #347a63;
+  --line: #d9e5df;
+  --control-border: #728e81;
   --health-on-accent: #ffffff;
-  --health-accent-hover: #3b5e34;
-  --health-chart-primary: #486d42;
+  --health-accent-hover: #27604f;
+  --health-chart-primary: #347a63;
   --health-chart-secondary: #76653b;
   --health-warning: #795312;
   --health-warning-bg: #fff3d9;
@@ -236,4 +236,63 @@ body.large-text .appearance-select select { min-height: 48px; width: 180px; font
   .panel-heading { padding-bottom: 12px; margin-bottom: 14px; }
   .chart-legend { gap: 8px 14px; }
   .chart-legend small { margin-left: 0; flex-basis: 100%; }
+}
+
+/* 常用操作保留在首屏，主题与语言随时可展开。 */
+#compact-role { display: none; }
+.display-tools { position: relative; }
+.display-tools summary, .demo-banner summary { cursor: pointer; font-weight: 600; color: var(--green); }
+.display-tools summary { padding: 11px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.display-tools > div {
+  position: absolute; z-index: 30; right: 0; top: calc(100% + 6px);
+  display: grid; gap: 10px; width: min(270px, 82vw); padding: 16px;
+  background: var(--health-surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 10px 36px rgb(12 41 33 / 16%);
+}
+.display-tools > div > * { min-width: 0; }
+.topbar:has(.display-tools[open]) { position: relative; z-index: 35; overflow: visible; }
+.demo-banner { padding-block: 4px; gap: 8px; }
+.demo-banner details { flex: 1; }
+.demo-banner details > span { display: block; padding-block: 10px; line-height: 1.6; }
+.demo-banner details b { display: none; }
+.demo-banner summary { padding-block: 9px; font-size: 13px; }
+.task-count { font-weight: 600; color: var(--green); margin-inline-start: 12px; }
+.page-heading { min-height: 0; padding-block: 10px 14px; margin-bottom: 16px; }
+.page-heading h1 { font-size: clamp(22px, 2.1vw, 28px); line-height: 1.3; }
+.page-heading .heading-art { max-height: 66px; object-fit: contain; }
+.stats article { padding: 12px 16px; border-radius: 14px; }
+.stats strong, .time, .task-count, td { font-variant-numeric: tabular-nums; }
+.panel { border-radius: 16px; }
+.review-list .review-card { padding-block: 15px; }
+.task-list .task { padding-block: 12px; }
+.task-list .task-copy { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  body .sidebar { display:grid; grid-template-columns: minmax(0,1fr) auto auto; gap:6px 8px; align-items:center; padding:8px 12px 0; }
+  .sidebar .brand { margin:0; min-width:0; gap:7px; }
+  .sidebar .brand strong { font-size:16px; overflow-wrap:anywhere; }
+  .sidebar .brand img { width:30px; height:30px; }
+  .sidebar .brand small, .sidebar .nav-caption, .sidebar #role-switch, .sidebar .guide-entry small, .topbar > span { display:none; }
+  #compact-role { display:block; min-height:44px; max-width:27vw; color:var(--ink); background:var(--health-soft); padding:4px; border:1px solid var(--line); border-radius:10px; }
+  .sidebar .sidebar-bottom { grid-area:1 / 3; padding:0; margin:0; }
+  .sidebar .guide-entry { min-height:44px; width:auto; padding:6px 9px; margin:0; }
+  .sidebar nav { grid-row:2; grid-column:1 / -1; min-width:0; padding:0 0 4px; scrollbar-width:thin; }
+  .sidebar nav a { white-space:nowrap; padding:9px; }
+  .topbar { padding:6px 12px; min-height:0; }
+  .topbar .top-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .top-actions .patient-select { flex:1 1 145px; min-width:0; gap:6px; }
+  .top-actions .patient-select select { width:0; min-width:0; flex:1; }
+  .display-tools summary { font-size:14px; }
+  .demo-banner { padding:0 12px; font-size:13px; }
+  .demo-banner .text-button { min-height:44px; }
+  .workspace main { padding:12px; }
+  .workspace .page-heading { gap:6px; padding:4px 0 10px; margin-bottom:12px; }
+  .page-heading .heading-art, .page-heading .eyebrow { display:none; }
+  .page-heading h1 { margin-bottom:4px; }
+  .care-actions,body.large-text .care-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+  .care-actions .care-primary { grid-column:1 / -1; min-height:56px; }
+  .care-actions .button { padding:8px 10px; white-space:normal; line-height:1.35; }
+  .task-list .task { gap:8px; }
+  .task-list .task-copy { flex:1 1 110px; }
+  .task-list .task .button { margin-left:auto; min-height:44px; }
+  .panel { padding:14px; }
 }

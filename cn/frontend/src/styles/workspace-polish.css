@@ -82,3 +82,19 @@
   .el-input__wrapper, .el-select__wrapper, .el-button { border: 1px solid ButtonText; }
 }
 @media print { .appearance-popover, .appearance-toggle { display: none !important; } }
+
+/* 窄屏用原生分组选择器呈现全部栏目，保留页面内层页签和编辑器状态。 */
+.section-picker { display: none; }
+@media (max-width: 800px) {
+  .section-picker {
+    display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+    color: var(--ink-700); font-size: 15px; font-weight: 500;
+  }
+  .section-picker select {
+    flex: 1; min-width: 0; min-height: 44px; border-radius: 10px;
+    padding: 8px 12px; background: var(--paper); color: var(--ink-950);
+    border: 1px solid var(--control-border); font: inherit;
+  }
+  .section-picker + :is(.care-tabs, .journey-tabs) > .el-tabs__header { display: none; }
+  .section-picker + .el-tabs { min-width: 0; }
+}

@@ -32,7 +32,7 @@
           </el-tab-pane>
 
           <el-tab-pane label="数据质量" name="quality">
-            <div class="section-heading"><div><h2>数据质量中心</h2><p>来源资格、DOCTOR 复核和 AI 草稿审核是不同事实。待审核数量按条目统计，不代表不同记录数或医疗许可。</p></div></div>
+            <div class="section-heading"><div><h2>数据质量中心</h2><p>来源核验、医生复核和 AI 草稿审核分别统计。同一条记录可能需要多项审核。</p></div></div>
             <p v-if="reviewInformationIncomplete" role="status" class="qualification-note">当前审核信息不完整</p>
             <div v-if="overview.dataQuality?.issues?.length" class="issue-list">
               <article v-for="(item, index) in overview.dataQuality.issues" :key="`${item.type}-${item.sourceId}-${index}`" class="issue-row">
@@ -44,7 +44,7 @@
                   <p v-if="item.reviewChannel === 'LEGACY' && reviewPresentation(item).mode === 'UNAVAILABLE'">审核信息不可用。仍可查看来源；只有重新加载的预览确认可提交后，才能进行旧版审核。</p>
                 </section></div>
                 <div v-if="item.type === 'REVIEW'" class="button-cluster"><template v-if="reviewPresentation(item).legacyEntry"><el-button type="success" plain @click="reviewRecord(item, true)">核验通过</el-button><el-button type="danger" plain @click="reviewRecord(item, false)">驳回</el-button></template><el-button v-else plain @click="reviewRecord(item)">查看来源</el-button></div>
-                <div v-else-if="item.type === 'AI_DRAFT'" class="button-cluster"><el-button type="success" plain @click="reviewDraft(item, true, false)">批准</el-button><el-button type="primary" plain @click="reviewDraft(item, true, true)">批准并通知</el-button><el-button type="danger" plain @click="reviewDraft(item, false, false)">驳回</el-button></div>
+                <el-button v-else-if="item.type === 'AI_DRAFT'" type="primary" plain :disabled="!safeId(item.sourceId)" @click="reviewDraft(item)">查看并审核草稿</el-button>
                 <el-button v-else-if="item.type !== 'REVIEW_AVAILABILITY' && safeId(item.sourceId)" plain @click="openQualitySource(item)">审核来源</el-button>
               </article>
             </div>
@@ -136,12 +136,15 @@
         </el-tabs>
       </section>
     </template>
+    <AiAnalysisReviewDialog v-if="draftTarget" :key="draftTarget.sourceId" :item="draftTarget" personal
+      @closed="draftTarget = null" @reviewed="draftReviewed" />
     <MedicalRecordReviewDialog v-if="medicalReviewTarget" :key="medicalReviewEpoch" :record-id="medicalReviewTarget.recordId" :patient-id="medicalReviewTarget.patientId" @closed="medicalReviewClosed" @reviewed="medicalReviewCompleted" />
   </main>
 </template>
 
 <script setup>
 import WorkspacePageHeader from '@/components/WorkspacePageHeader.vue'
+import AiAnalysisReviewDialog from '@/components/care-plan/AiAnalysisReviewDialog.vue'
 import MedicalRecordReviewDialog from '@/components/MedicalRecordReviewDialog.vue'
 import OriginalImportFacts from '@/components/OriginalImportFacts.vue'
 import { originalFactsText as importFactsText, importProblemText } from '@/utils/originalImportFacts'
@@ -153,7 +156,7 @@ import { captureAuthSession, isAuthSessionCurrent, readPermissionCache, AUTH_STO
 import { medicalReviewPresentation } from '@/utils/medicalReviewQualification'
 import { platformBranding } from '@/utils/platformBranding'
 import AutomationRunStatus from '@/components/AutomationRunStatus.vue'
-import { getClinicalWorkbenchOverview, getDialysisQuality, reviewAnalysisDraft, generateDialysisSchedule, previewClinicalImport, commitClinicalImport } from '@/api/clinicalWorkbench'
+import { getClinicalWorkbenchOverview, getDialysisQuality, generateDialysisSchedule, previewClinicalImport, commitClinicalImport } from '@/api/clinicalWorkbench'
 
 const router = useRouter(), route = useRoute()
 const { currentPatientId: patientId, currentPatientName } = useCurrentPatient()
@@ -169,6 +172,7 @@ const importWarnings = computed(() => {
 })
 watch(importPreview, preview => { expandedImportIndex.value = preview?.items?.length ? 0 : null }, { flush: 'sync' })
 let importAttempt = null, importDisposed = false
+const draftTarget = ref(null)
 const medicalReviewTarget = ref(null), medicalReviewEpoch = ref(0), medicalReviewClosed = ref(null), medicalReviewCompleted = ref(null)
 const submitting = ref(false)
 let loadEpoch = 0, importEpoch = 0, scheduleEpoch = 0
@@ -195,13 +199,14 @@ const permissionKey = () => JSON.stringify(readPermissionCache())
 const menuKey = () => JSON.stringify(permissionMenus.value)
 const captureOverviewOwner = () => ({ auth: captureAuthSession(), actorId: localStorage.getItem('userId'), permission: permissionKey(), menus: menuKey(), patientId: patientId.value, days: dialysisDays.value, route: route.fullPath })
 const ownsOverview = owner => !overviewDisposed && !!owner && isAuthSessionCurrent(owner.auth) && owner.actorId === localStorage.getItem('userId') && owner.permission === permissionKey() && owner.menus === menuKey() && owner.patientId === patientId.value && owner.days === dialysisDays.value && owner.route === route.fullPath
-function retireMedicalReview() { medicalReviewEpoch.value++; medicalReviewTarget.value=null; medicalReviewClosed.value=null; medicalReviewCompleted.value=null }
+function retireMedicalReview() { draftTarget.value=null; medicalReviewEpoch.value++; medicalReviewTarget.value=null; medicalReviewClosed.value=null; medicalReviewCompleted.value=null }
 function retireOverview() { overviewAcknowledged.value=null; loadEpoch++; overviewOwner=null; overview.value={}; overviewState.value='idle'; loading.value=false; retireMedicalReview() }
 function currentOverview() { if(!ownsOverview(overviewOwner)){retireOverview();return false}return overviewState.value==='ready' }
 function validOverview(data, dialysis) {
   return objectRow(data) && objectRow(data.attention) && validRows(data.attention.items) && data.attention.items.every(row=>typeof row.type==='string') && objectRow(data.dataQuality) && validRows(data.dataQuality.issues) && data.dataQuality.issues.every(row=>typeof row.type==='string') && objectRow(data.medicationSafety) && validRows(data.medicationSafety.findings) && validRows(data.medicationSafety.medications) && objectRow(data.emergencyCard) && validRows(data.emergencyCard.medications) && validRows(data.emergencyCard.unresolvedAlerts) && objectRow(dialysis) && validRows(dialysis.sessions) && validRows(dialysis.flags)
 }
 async function load(){
+  draftTarget.value=null
   if(overviewDisposed)return
   retireOverview()
   const epoch=loadEpoch, owner=captureOverviewOwner()
@@ -258,7 +263,7 @@ function hydrateSchedule(){
 }
 function tagType(severity){ return ({CRITICAL:'danger',WARNING:'warning',INFO:'info'}[severity]||'info') }
 function severityText(severity){ return ({CRITICAL:'紧急',WARNING:'警告',INFO:'提示',HIGH:'高',MEDIUM:'中',LOW:'低'}[severity]||severity) }
-function qualityType(type){ return ({REVIEW:'旧版审核',SOURCE_REVIEW:'来源核对',DOCTOR_REVIEW:'DOCTOR 通道待复核',DOCTOR_REVIEW_OUTCOME:'DOCTOR 通道复核结果',REVIEW_AVAILABILITY:'审核信息不可用',LOW_CONFIDENCE:'置信度较低',MISSING_CONTEXT:'缺少上下文',DUPLICATE:'可能重复',DIALYSIS_COMPLETENESS:'透析数据不完整',AI_DRAFT:'AI 草稿'}[type]||type) }
+function qualityType(type){ return ({REVIEW:'旧版审核',SOURCE_REVIEW:'来源核对',DOCTOR_REVIEW:'待医生复核',DOCTOR_REVIEW_OUTCOME:'医生复核结果',REVIEW_AVAILABILITY:'审核信息不可用',LOW_CONFIDENCE:'置信度较低',MISSING_CONTEXT:'缺少上下文',DUPLICATE:'可能重复',DIALYSIS_COMPLETENESS:'透析数据不完整',AI_DRAFT:'AI 草稿'}[type]||type) }
 function findingType(type){ return ({ALLERGY:'过敏风险',DUPLICATE:'重复用药',INTERACTION:'药物相互作用',RENAL:'肾功能用药提示',STOCK:'库存不足',ADHERENCE:'依从性提示'}[type]||type) }
 function formatDate(value){ if(!value)return '未设置'; const date=new Date(value); return Number.isNaN(date.getTime())?String(value):date.toLocaleString('zh-CN') }
 function formatSla(minutes){ return minutes<60?`${minutes} 分钟`:minutes<1440?`${minutes/60} 小时`:`${minutes/1440} 天` }
@@ -275,11 +280,19 @@ function reviewRecord(item){
 }
 async function reviewedMedicalRecord(){ if(!medicalReviewTarget.value || !currentOverview())return; retireMedicalReview(); await load() }
 watch(patientId, () => { medicalReviewTarget.value = null }, { flush: 'sync' })
-async function reviewDraft(item,approved,notify){
-  const readOwner=overviewOwner
-  const verb=approved?(notify?'批准并发送审核后的内容':'批准此草稿'):'驳回此草稿'
-  await ElMessageBox.confirm(`确认要${verb}吗？`, 'AI 分析审核', {type:notify?'warning':'info'})
-  await reviewAnalysisDraft(item.sourceId,approved,notify); if(readOwner!==overviewOwner || !ownsOverview(readOwner))return; ElMessage.success(approved?'草稿已批准。':'草稿已驳回。'); await load()
+function reviewDraft(item) {
+  if (!currentOverview() || !safeId(item.sourceId) || !overview.value.dataQuality?.issues?.includes(item)) return
+  draftTarget.value = {
+    sourceType: 'AI_ANALYSIS', sourceId: item.sourceId, patientId: patientId.value,
+    patientName: overview.value.emergencyCard?.patient?.name || currentPatientName.value
+  }
+}
+async function draftReviewed(id, delivered) {
+  if (!currentOverview() || Number(draftTarget.value?.sourceId) !== id) return
+  draftTarget.value = null
+  if (delivered === false) ElMessage.warning('审核已保存，通知未全部确认。请核对渠道记录，无需再次审核。')
+  else ElMessage.success('审核已保存。')
+  await load()
 }
 function scheduleBody(confirmed=false){ return {patientId:patientId.value,weekdays:schedule.weekdays.join(','),time:schedule.time||null,from:schedule.from,to:schedule.to,confirmed} }
 async function previewSchedule(){
